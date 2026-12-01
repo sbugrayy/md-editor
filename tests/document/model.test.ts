@@ -25,3 +25,34 @@ describe('document model', () => {
     expect(parseDocument('just text').meta).toEqual({ eol: '\n', bom: false });
   });
 });
+
+describe('mixed line endings', () => {
+  it('mixed file round-trips unchanged', () => {
+    const raw = 'a\r\nb\nc\r\n';
+    const { body, meta } = parseDocument(raw);
+    expect(body).toBe('a\nb\nc\n');
+    expect(serializeDocument(body, meta)).toBe(raw);
+  });
+
+  it("editing one line keeps other lines' endings", () => {
+    const { body, meta } = parseDocument('a\r\nb\nc\r\n');
+    expect(serializeDocument(body.replace('a', 'A'), meta)).toBe('A\r\nb\nc\r\n');
+  });
+
+  it('changed and inserted lines take the majority ending', () => {
+    const { meta } = parseDocument('a\r\nb\nc\r\n');
+    expect(serializeDocument('a\nx\nb\nc\n', meta)).toBe('a\r\nx\r\nb\nc\r\n');
+    expect(serializeDocument('a\nB\nc\n', meta)).toBe('a\r\nB\r\nc\r\n');
+  });
+
+  it('keeps a missing final newline', () => {
+    const { body, meta } = parseDocument('a\r\nb\nc');
+    expect(serializeDocument(body, meta)).toBe('a\r\nb\nc');
+    expect(serializeDocument(body + '\nd', meta)).toBe('a\r\nb\nc\r\nd');
+  });
+
+  it('meta.original absent for uniform files', () => {
+    expect(parseDocument('a\r\nb\r\n').meta.original).toBeUndefined();
+    expect(parseDocument('a\nb\n').meta.original).toBeUndefined();
+  });
+});
