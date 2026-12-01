@@ -1,0 +1,102 @@
+//! Reading and writing Markdown files.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Reads a UTF-8 text file. A BOM, if present, stays in the returned string.
+/// Non-UTF-8 files are rejected so that saving can never corrupt them.
+pub fn read_text(path: &Path) -> Result<String, String> {
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    String::from_utf8(bytes).map_err(|_| "File is not valid UTF-8 text".to_string())
+}
+
+/// Writes via a temp file in the same directory and a rename, so a crash mid-write
+/// never leaves a half-written document. Symlinks are followed; read-only files are refused.
+pub fn write_text_atomic(path: &Path, contents: &str) -> Result<(), String> {
+    let target: PathBuf = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let existing = fs::metadata(&target).ok();
+    if let Some(meta) = &existing {
+        if meta.permissions().readonly() {
+            return Err("File is read-only".to_string());
+        }
+    }
+    let dir = target.parent().ok_or("Invalid file path")?;
+    let name = target.file_name().ok_or("Invalid file path")?.to_string_lossy();
+    let tmp = dir.join(format!(".{name}.md-editor.tmp"));
+    let result = (|| {
+        fs::write(&tmp, contents)?;
+        if let Some(meta) = &existing {
+            fs::set_permissions(&tmp, meta.permissions())?;
+        }
+        fs::rename(&tmp, &target)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn read_text_keeps_bom() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.md");
+        fs::write(&p, "\u{FEFF}# hi\r\n").unwrap();
+        assert_eq!(read_text(&p).unwrap(), "\u{FEFF}# hi\r\n");
+    }
+
+    #[test]
+    fn read_text_rejects_invalid_utf8() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("cp1254.md");
+        fs::write(&p, [0x66u8, 0xFD, 0x0A]).unwrap();
+        assert_eq!(read_text(&p).unwrap_err(), "File is not valid UTF-8 text");
+    }
+
+    #[test]
+    fn write_text_atomic_replaces_contents_and_leaves_no_temp() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.md");
+        fs::write(&p, "old").unwrap();
+        write_text_atomic(&p, "new\r\n").unwrap();
+        assert_eq!(fs::read_to_string(&p).unwrap(), "new\r\n");
+        let names: Vec<_> = fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("a.md")]);
+    }
+
+    #[test]
+    fn write_text_fails_in_missing_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("gone").join("a.md");
+        assert!(write_text_atomic(&p, "x").is_err());
+    }
+
+    #[test]
+    fn write_text_refuses_readonly_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("ro.md");
+        fs::write(&p, "keep").unwrap();
+        let mut perms = fs::metadata(&p).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&p, perms).unwrap();
+        assert_eq!(write_text_atomic(&p, "x").unwrap_err(), "File is read-only");
+        assert_eq!(fs::read_to_string(&p).unwrap(), "keep");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_text_atomic_follows_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("real.md");
+        let link = dir.path().join("link.md");
+        fs::write(&target, "old").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        write_text_atomic(&link, "new").unwrap();
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "new");
+    }
+}

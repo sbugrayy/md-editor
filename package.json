@@ -13,7 +13,7 @@
     "tauri": "tauri"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.0",
+    "@tauri-apps/cli": "2.12.6",
     "@types/markdown-it": "^14.2.0",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",

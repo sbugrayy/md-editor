@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Permissions for md-editor document windows","local":true,"windows":["*"],"permissions":["core:default","core:window:allow-set-title","core:window:allow-close","core:window:allow-destroy","dialog:allow-open","dialog:allow-message","opener:allow-open-url"]}}
