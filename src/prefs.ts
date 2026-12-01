@@ -1,0 +1,54 @@
+/** Per-user preferences shared by all windows (stored in the web view's localStorage). */
+
+export interface Prefs {
+  outlineOpen: boolean;
+  zoom: number;
+  recent: string[];
+}
+
+export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [] };
+export const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
+const KEY = 'md-editor.prefs';
+const MAX_RECENT = 8;
+
+/** Reads preferences; anything missing, unreadable or of the wrong type falls back to its default. */
+export function loadPrefs(storage: Pick<Storage, 'getItem'> | null): Prefs {
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(storage?.getItem(KEY) ?? 'null');
+  } catch {
+    raw = null;
+  }
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    outlineOpen: typeof o.outlineOpen === 'boolean' ? o.outlineOpen : DEFAULT_PREFS.outlineOpen,
+    zoom: typeof o.zoom === 'number' && ZOOM_STEPS.includes(o.zoom) ? o.zoom : DEFAULT_PREFS.zoom,
+    recent: Array.isArray(o.recent)
+      ? o.recent.filter((p): p is string => typeof p === 'string').slice(0, MAX_RECENT)
+      : [],
+  };
+}
+
+export function savePrefs(storage: Pick<Storage, 'setItem'> | null, prefs: Prefs): void {
+  try {
+    storage?.setItem(KEY, JSON.stringify(prefs));
+  } catch {
+    /* storage unavailable or full: preferences just aren't remembered */
+  }
+}
+
+/** Next zoom level: +1 bigger, -1 smaller, 0 back to 100. */
+export function stepZoom(current: number, dir: 1 | -1 | 0): number {
+  if (dir === 0) return 100;
+  const i = ZOOM_STEPS.indexOf(current);
+  const from = i === -1 ? ZOOM_STEPS.indexOf(100) : i;
+  return ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, from + dir))];
+}
+
+export function addRecent(list: string[], path: string): string[] {
+  return [path, ...list.filter((p) => p !== path)].slice(0, MAX_RECENT);
+}
+
+export function removeRecent(list: string[], path: string): string[] {
+  return list.filter((p) => p !== path);
+}
