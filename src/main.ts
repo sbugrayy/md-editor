@@ -2,7 +2,7 @@ import './styles/app.css';
 import './styles/markdown.css';
 import { DocState } from './document/state';
 import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs } from './prefs';
-import { renderMermaidBlocks } from './markdown/mermaid';
+import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markdown/mermaid';
 import { renderMarkdown } from './markdown/render';
 import type { Platform } from './platform/types';
 import { applyLocale, strings } from './strings';
@@ -445,6 +445,12 @@ function startApp(platform: Platform): void {
 
   window.addEventListener('beforeunload', (e) => {
     if (doc?.dirty) e.preventDefault();
+  });
+
+  // Diagrams are drawn for one colour scheme; redraw them when the system switches.
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+    resetMermaidTheme();
+    if (mode === 'read') void rerenderMermaid(article);
   });
 
   // Keep the webview from navigating to a file dropped outside our handler.

@@ -38,3 +38,26 @@ describe('renderMermaidBlocks', () => {
     expect(el.querySelector('svg#ok')).not.toBeNull();
   });
 });
+
+describe('theme changes', () => {
+  it('keeps the diagram source on the rendered holder', async () => {
+    const el = root('<pre class="mermaid">graph TD; A--&gt;B</pre><pre class="mermaid">bad</pre>');
+    const render = vi.fn().mockResolvedValueOnce('<svg></svg>').mockRejectedValueOnce(new Error('x'));
+    await renderMermaidBlocks(el, render);
+    expect([...el.querySelectorAll('[data-mermaid-source]')].map((h) => h.getAttribute('data-mermaid-source'))).toEqual([
+      'graph TD; A-->B',
+      'bad',
+    ]);
+  });
+
+  it('rerenderMermaid renders each diagram again with the same code', async () => {
+    const { rerenderMermaid } = await import('../../src/markdown/mermaid');
+    const el = root('<pre class="mermaid">graph TD; A--&gt;B</pre>');
+    const render = vi.fn().mockResolvedValue('<svg id="s"></svg>');
+    await renderMermaidBlocks(el, render);
+    await rerenderMermaid(el, render);
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(render.mock.calls.map((c) => c[1])).toEqual(['graph TD; A-->B', 'graph TD; A-->B']);
+    expect(el.querySelectorAll('.mermaid-diagram')).toHaveLength(1);
+  });
+});
