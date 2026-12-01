@@ -1,7 +1,7 @@
 # md-editor — Okuma Özellikleri Tasarımı (v0.2)
 
 Tarih: 2026-12-01
-Durum: Onay bekliyor
+Durum: Onaylandı
 Önceki tasarım: `2026-12-01-md-editor-design.md` (bu dokümanda değişmeyen her şey orada geçerli)
 
 ## 1. Amaç
