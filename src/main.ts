@@ -17,6 +17,7 @@ import {
   renderOutline,
   setActive,
 } from './view/outline';
+import { clearHighlight, findAll, highlight } from './view/search';
 import { isReloadKey, matchShortcut } from './view/shortcuts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -51,6 +52,10 @@ function startApp(platform: Platform): void {
   const outlineNav = $('#outline');
   const outlineList = $('#outline ul');
   const outlineBtn = $<HTMLButtonElement>('#outline-toggle');
+
+  const findbar = $('#findbar');
+  const findInput = $<HTMLInputElement>('#find-input');
+  const findCount = $('#find-count');
 
   const prefs: Prefs = loadPrefs(storage());
   const persist = () => savePrefs(storage(), prefs);
@@ -167,6 +172,104 @@ function startApp(platform: Platform): void {
   });
   outlineBtn.addEventListener('click', toggleOutline);
 
+  // ---- Find ----------------------------------------------------------------
+
+  let marks: HTMLElement[] = [];
+  let textHits: number[] = [];
+  let current = 0;
+
+  function findLabels(): void {
+    findInput.placeholder = strings.findPlaceholder;
+    findInput.setAttribute('aria-label', strings.find);
+    $('#find-prev').title = strings.previous;
+    $('#find-next').title = strings.next;
+    $('#find-close').title = strings.closeFind;
+  }
+
+  function hitCount(): number {
+    return mode === 'read' ? marks.length : textHits.length;
+  }
+
+  function showCurrent(scroll: boolean): void {
+    const n = hitCount();
+    findCount.textContent = !findInput.value ? '' : n === 0 ? strings.noMatches : `${current + 1} / ${n}`;
+    if (n === 0) return;
+    if (mode === 'read') {
+      marks.forEach((m, i) => m.classList.toggle('current', i === current));
+      if (scroll) marks[current].scrollIntoView({ block: 'center' });
+    } else {
+      const start = textHits[current];
+      editor.setSelectionRange(start, start + findInput.value.length);
+      if (scroll) {
+        const line = editor.value.slice(0, start).split('\n').length - 1;
+        editor.scrollTop = Math.max(0, line * editorLineHeight() - editor.clientHeight / 2);
+      }
+    }
+  }
+
+  function runSearch(scroll = true): void {
+    clearHighlight(article);
+    marks = [];
+    textHits = [];
+    current = 0;
+    if (findbar.hidden) return;
+    const q = findInput.value;
+    if (mode === 'read') marks = highlight(article, q);
+    else textHits = findAll(editor.value, q);
+    showCurrent(scroll);
+  }
+
+  function step(dir: 1 | -1): void {
+    const n = hitCount();
+    if (n === 0) return;
+    current = (current + dir + n) % n;
+    showCurrent(true);
+  }
+
+  function openFind(): void {
+    if (!doc) return;
+    findLabels();
+    findbar.hidden = false;
+    const selected = mode === 'edit' ? editor.value.slice(editor.selectionStart, editor.selectionEnd) : '';
+    if (selected && !selected.includes('\n')) findInput.value = selected;
+    findInput.focus();
+    findInput.select();
+    runSearch();
+  }
+
+  function closeFind(): void {
+    findbar.hidden = true;
+    clearHighlight(article);
+    marks = [];
+    if (mode === 'edit') editor.focus();
+  }
+
+  let findTimer = 0;
+  findInput.addEventListener('input', () => {
+    clearTimeout(findTimer);
+    findTimer = window.setTimeout(() => {
+      findTimer = 0;
+      runSearch();
+    }, 150);
+  });
+  findInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(findTimer);
+      if (findTimer) {
+        findTimer = 0;
+        runSearch(false);
+      }
+      step(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeFind();
+    }
+  });
+  $('#find-prev').addEventListener('click', () => step(-1));
+  $('#find-next').addEventListener('click', () => step(1));
+  $('#find-close').addEventListener('click', closeFind);
+
   let sourceTimer = 0;
   function refreshSourceHeadings(): void {
     clearTimeout(sourceTimer);
@@ -181,6 +284,7 @@ function startApp(platform: Platform): void {
     article.innerHTML = html;
     if (doc.path) rewriteLocalImages(article, doc.path, platform.imageUrl);
     setHeadings(headingsFromDom(article));
+    if (!findbar.hidden) runSearch(false);
     await renderMermaidBlocks(article);
   }
 
@@ -243,6 +347,7 @@ function startApp(platform: Platform): void {
       mode = 'edit';
       showMode();
       setHeadings(headingsFromSource(editor.value));
+      if (!findbar.hidden) runSearch(false);
       applyRatio(editor, ratio);
       editor.focus();
     } else {
@@ -282,6 +387,7 @@ function startApp(platform: Platform): void {
     else if (shortcut === 'open') void pickAndOpen();
     else if (shortcut === 'close') void platform.closeWindow();
     else if (shortcut === 'outline') toggleOutline();
+    else if (shortcut === 'find') openFind();
   });
 
   article.addEventListener('click', (e) => {

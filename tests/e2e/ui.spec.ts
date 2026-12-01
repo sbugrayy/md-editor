@@ -132,3 +132,44 @@ test.describe('outline', () => {
     expect(caret).toBe(expected);
   });
 });
+
+test.describe('find', () => {
+  test('Ctrl+F finds and counts matches', async ({ page }) => {
+    await page.keyboard.press(`${mod}+f`);
+    const input = page.locator('#find-input');
+    await expect(input).toBeFocused();
+    await input.fill('markdown');
+    const count = page.locator('#find-count');
+    await expect(count).toHaveText(/^1 \/ \d+$/);
+    const total = Number((await count.textContent())!.split('/ ')[1]);
+    expect(total).toBeGreaterThanOrEqual(2);
+    await expect(page.locator('mark.search-hit')).toHaveCount(total);
+    await expect(page.locator('mark.search-hit.current')).toHaveCount(1);
+    await input.press('Enter');
+    await expect(count).toHaveText(`2 / ${total}`);
+    await input.press('Shift+Enter');
+    await expect(count).toHaveText(`1 / ${total}`);
+    await input.press('Escape');
+    await expect(page.locator('#findbar')).toBeHidden();
+    await expect(page.locator('mark.search-hit')).toHaveCount(0);
+  });
+
+  test('shows no matches', async ({ page }) => {
+    await page.keyboard.press(`${mod}+f`);
+    await page.locator('#find-input').fill('zzzzqqq');
+    await expect(page.locator('#find-count')).toHaveText('No matches');
+  });
+
+  test('find works in edit mode by selecting text', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await page.keyboard.press(`${mod}+f`);
+    const input = page.locator('#find-input');
+    await input.fill('Markdown');
+    const sel = () => page.locator('#editor').evaluate((t: HTMLTextAreaElement) => [t.selectionStart, t.selectionEnd]);
+    await expect.poll(async () => { const [a, b] = await sel(); return b - a; }).toBe(8);
+    const first = await sel();
+    await input.press('Enter');
+    const second = await page.locator('#editor').evaluate((t: HTMLTextAreaElement) => t.selectionStart);
+    expect(second).toBeGreaterThan(first[0]);
+  });
+});

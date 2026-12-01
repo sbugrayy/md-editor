@@ -157,3 +157,45 @@ body.outline-open .viewer,
 body.outline-open .editor { left: var(--outline-w); width: auto; }
 body.outline-open .editor { width: calc(100% - var(--outline-w)); }
 body.outline-overlay .outline { box-shadow: 4px 0 16px rgba(0, 0, 0, 0.18); }
+
+/* ---- Find bar ---------------------------------------------------------- */
+.findbar {
+  position: fixed;
+  top: 44px;
+  right: 18px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+.findbar input {
+  width: 200px;
+  padding: 4px 8px;
+  font: 13px/20px inherit;
+  font-family: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+}
+.findbar input:focus { border-color: var(--accent); }
+.find-count { min-width: 64px; font-size: 12px; color: var(--muted); text-align: center; white-space: nowrap; }
+.findbar button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.findbar button:hover { color: var(--fg); background: var(--border); }
+mark.search-hit { color: inherit; background: rgba(255, 213, 0, 0.45); border-radius: 2px; }
+mark.search-hit.current { background: #ff9632; color: #000; }
