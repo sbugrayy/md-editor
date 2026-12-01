@@ -8,7 +8,34 @@ permissions:
   contents: write
 
 jobs:
+  # One job makes the draft release and every build uploads into it. Letting each build create
+  # the release raced: parallel builds could each make their own draft.
+  create-release:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - name: Create (or reuse) the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Re-runs reuse the draft for this tag instead of making another one.
+          id=$(gh api "repos/$REPO/releases?per_page=30" \
+            --jq "[.[] | select(.draft and (.tag_name == \"$TAG\" or .name == \"md-editor $TAG\"))][0].id")
+          if [ -z "$id" ] || [ "$id" = "null" ]; then
+            id=$(gh api -X POST "repos/$REPO/releases" \
+              -f tag_name="$TAG" -f name="md-editor $TAG" -F draft=true \
+              -f body='See the README for installation steps. The apps are not code-signed, so macOS and Windows show a warning on first launch.' \
+              --jq '.id')
+          fi
+          echo "Draft release id: $id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: create-release
     strategy:
       fail-fast: false
       matrix:
@@ -55,11 +82,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'md-editor ${{ github.ref_name }}'
-          releaseBody: 'See the README for installation steps. The apps are not code-signed, so macOS and Windows show a warning on first launch.'
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ needs.create-release.outputs.id }}
           args: ${{ matrix.args }}
 
       # The release stays a draft, so an installer over budget is never published.
@@ -69,7 +92,7 @@ jobs:
 
   # Runs once after every platform has uploaded, so the matrix jobs never race to edit the notes.
   release-notes:
-    needs: build
+    needs: [create-release, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,12 +102,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.create-release.outputs.id }}
         run: |
-          # A draft that was edited without its tag shows up as "untagged-…", so also match by name.
-          gh api "repos/$REPO/releases?per_page=30" \
-            --jq "[.[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"md-editor $TAG\"))][0]" > release.json
-          id=$(jq -r '.id' release.json)
-          if [ "$id" = "null" ]; then echo "No release found for $TAG"; exit 1; fi
+          gh api "repos/$REPO/releases/$RELEASE_ID" > release.json
+          id="$RELEASE_ID"
 
           # tauri-action also uploads the zipped .app bundles; users only need the .dmg.
           for asset in $(jq -r '.assets[] | select(.name | endswith(".app.tar.gz")) | .id' release.json); do
