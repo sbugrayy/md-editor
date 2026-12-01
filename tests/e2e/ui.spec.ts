@@ -101,3 +101,34 @@ test('reload keys, context menu and unload are blocked while edits are unsaved',
   expect(prevented).toEqual({ f5: true, ctrlR: true, contextMenu: true, beforeUnload: true });
   await expect(page).toHaveTitle('• README.md — md-editor');
 });
+
+test.describe('outline', () => {
+  test('outline lists headings and jumps to one', async ({ page }) => {
+    const outline = page.locator('#outline');
+    await expect(outline).toBeVisible();
+    await expect(outline.locator('li')).toHaveCount(7);
+    await outline.getByRole('button', { name: 'Diagram' }).click();
+    await expect.poll(() => page.locator('#viewer').evaluate((v) => v.scrollTop)).toBeGreaterThan(0);
+    await expect(outline.locator('li.active')).toHaveText('Diagram');
+  });
+
+  test('Ctrl+B hides and shows the outline, remembered after reload', async ({ page }) => {
+    await page.keyboard.press(`${mod}+b`);
+    await expect(page.locator('#outline')).toBeHidden();
+    await page.reload();
+    await expect(page.locator('.markdown-body h1')).toBeVisible();
+    await expect(page.locator('#outline')).toBeHidden();
+    await page.keyboard.press(`${mod}+b`);
+    await expect(page.locator('#outline')).toBeVisible();
+  });
+
+  test('outline in edit mode moves the caret to the heading line', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await page.locator('#outline').getByRole('button', { name: 'Code' }).click();
+    const [caret, expected] = await page.locator('#editor').evaluate((t: HTMLTextAreaElement) => [
+      t.selectionStart,
+      t.value.indexOf('## Code'),
+    ]);
+    expect(caret).toBe(expected);
+  });
+});
