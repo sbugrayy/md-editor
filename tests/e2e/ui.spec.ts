@@ -173,3 +173,37 @@ test.describe('find', () => {
     expect(second).toBeGreaterThan(first[0]);
   });
 });
+
+test('copy button copies code', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const pre = page.locator('.markdown-body pre:has(code.hljs)').first();
+  await pre.hover();
+  const button = pre.locator('button.copy-code');
+  await button.click();
+  await expect(button).toHaveText('Copied');
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain('export function greet');
+  await expect(button).toHaveText('Copy', { timeout: 3000 });
+});
+
+test('Ctrl+= enlarges text and Ctrl+0 resets', async ({ page }) => {
+  const size = () => page.locator('.markdown-body').evaluate((el) => getComputedStyle(el).fontSize);
+  expect(await size()).toBe('16px');
+  await page.keyboard.press(`${mod}+=`);
+  await expect.poll(size).toBe('17.6px');
+  await page.reload();
+  await expect(page.locator('.markdown-body h1')).toBeVisible();
+  await expect.poll(size).toBe('17.6px');
+  await page.keyboard.press(`${mod}+0`);
+  await expect.poll(size).toBe('16px');
+});
+
+test('welcome screen lists recently opened files', async ({ page }) => {
+  await page.goto('/?welcome');
+  await expect(page.locator('#welcome')).toBeVisible();
+  const item = page.locator('#recent li button', { hasText: 'README.md' });
+  await expect(item).toBeVisible();
+  await expect(item.locator('.dir')).toHaveText('/sample');
+  await item.click();
+  await expect(page.locator('.markdown-body h1')).toBeVisible();
+});

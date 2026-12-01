@@ -1,11 +1,12 @@
 import './styles/app.css';
 import './styles/markdown.css';
 import { DocState } from './document/state';
-import { loadPrefs, savePrefs, type Prefs } from './prefs';
+import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs } from './prefs';
 import { renderMermaidBlocks } from './markdown/mermaid';
 import { renderMarkdown } from './markdown/render';
 import type { Platform } from './platform/types';
 import { applyLocale, strings } from './strings';
+import { addCopyButtons, copyText } from './view/codecopy';
 import { rewriteLocalImages } from './view/images';
 import { classifyLink, findAnchor } from './view/links';
 import {
@@ -18,6 +19,7 @@ import {
   setActive,
 } from './view/outline';
 import { clearHighlight, findAll, highlight } from './view/search';
+import { renderRecent } from './view/recent';
 import { isReloadKey, matchShortcut } from './view/shortcuts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -59,6 +61,30 @@ function startApp(platform: Platform): void {
 
   const prefs: Prefs = loadPrefs(storage());
   const persist = () => savePrefs(storage(), prefs);
+
+  function applyZoom(): void {
+    document.documentElement.style.setProperty('--doc-zoom', String(prefs.zoom / 100));
+  }
+  function zoom(dir: 1 | -1 | 0): void {
+    prefs.zoom = stepZoom(prefs.zoom, dir);
+    persist();
+    applyZoom();
+    scheduleSpy();
+  }
+  applyZoom();
+
+  function showRecent(): void {
+    renderRecent($('#recent'), prefs.recent, (path) => void openRecent(path));
+  }
+
+  async function openRecent(path: string): Promise<void> {
+    if (doc?.path === path || !(await confirmLeave())) return;
+    if (!(await loadPath(path, true))) {
+      prefs.recent = removeRecent(prefs.recent, path);
+      persist();
+      showRecent();
+    }
+  }
 
   let doc: DocState | null = null;
   let mode: 'read' | 'edit' = 'read';
@@ -283,20 +309,24 @@ function startApp(platform: Platform): void {
     if (seq !== renderSeq) return; // a newer render started meanwhile
     article.innerHTML = html;
     if (doc.path) rewriteLocalImages(article, doc.path, platform.imageUrl);
+    addCopyButtons(article, copyText);
     setHeadings(headingsFromDom(article));
     if (!findbar.hidden) runSearch(false);
     await renderMermaidBlocks(article);
   }
 
-  async function loadPath(path: string): Promise<void> {
-    if (doc?.path === path) return;
+  /** Opens `path` in this window; resolves false if it could not be read. */
+  async function loadPath(path: string, fromRecent = false): Promise<boolean> {
+    if (doc?.path === path) return true;
     let raw: string;
     try {
       raw = await platform.readDocument(path);
     } catch (e) {
-      await platform.showError(strings.openFailed + errorText(e));
-      return;
+      await platform.showError((fromRecent ? strings.fileMissing + path + '\n\n' : strings.openFailed) + errorText(e));
+      return false;
     }
+    prefs.recent = addRecent(loadPrefs(storage()).recent, path);
+    persist();
     doc = new DocState(path, raw);
     mode = 'read';
     showMode();
@@ -304,6 +334,7 @@ function startApp(platform: Platform): void {
     updateTitle();
     await platform.documentLoaded();
     await render();
+    return true;
   }
 
   async function save(): Promise<boolean> {
@@ -388,6 +419,9 @@ function startApp(platform: Platform): void {
     else if (shortcut === 'close') void platform.closeWindow();
     else if (shortcut === 'outline') toggleOutline();
     else if (shortcut === 'find') openFind();
+    else if (shortcut === 'zoomIn') zoom(1);
+    else if (shortcut === 'zoomOut') zoom(-1);
+    else if (shortcut === 'zoomReset') zoom(0);
   });
 
   article.addEventListener('click', (e) => {
@@ -426,6 +460,7 @@ function startApp(platform: Platform): void {
     await platform.onCloseRequested(confirmLeave);
     showMode();
     updateTitle();
+    showRecent();
     const initial = await platform.initialPath();
     if (initial) await loadPath(initial);
   })();

@@ -86,7 +86,11 @@ export function createMockPlatform(): Platform {
   const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE };
   return {
     isMac: /Mac/i.test(navigator.userAgent),
-    initialPath: async () => new URLSearchParams(location.search).get('file') ?? '/sample/README.md',
+    initialPath: async () => {
+      const params = new URLSearchParams(location.search);
+      if (params.has('welcome')) return null;
+      return params.get('file') ?? '/sample/README.md';
+    },
     readDocument: async (path) => {
       if (!(path in files)) throw new Error(`No such file: ${path}`);
       return files[path];
