@@ -1,1 +1,106 @@
 # md-editor
+
+A tiny Markdown viewer with a plain-text edit mode, for Windows, macOS and Linux.
+Double-click a `.md` file and read it properly rendered: tables, highlighted code, images,
+math (KaTeX) and diagrams (Mermaid). Press `Ctrl+E` (`Cmd+E` on macOS) to make a quick edit
+and `Ctrl+S` to save. Each installer is under **10 MB**, because md-editor uses the web view
+that already ships with your operating system instead of bundling a browser.
+
+![md-editor showing a Markdown document](docs/images/screenshot-light.png)
+
+## Download
+
+Get the latest version from the [Releases page](https://github.com/sbugrayy/md-editor/releases).
+
+| System | File |
+|---|---|
+| Windows 10/11 | `md-editor_x.y.z_x64-setup.exe` or `md-editor_x.y.z_x64_en-US.msi` |
+| macOS (Apple Silicon: M1 and newer) | `md-editor_x.y.z_aarch64.dmg` |
+| macOS (Intel) | `md-editor_x.y.z_x64.dmg` |
+| Ubuntu, Debian, Mint… | `md-editor_x.y.z_amd64.deb` |
+| Fedora, openSUSE… | `md-editor-x.y.z-1.x86_64.rpm` |
+
+Other Linux distributions: [build from source](#build-from-source). There is no AppImage, because
+an AppImage would have to bundle the whole web engine (70 MB+).
+
+### First launch: unsigned app warning
+
+md-editor is free and open source and is not code-signed, so your system will warn you once.
+
+- **macOS:** right-click the app in *Applications* → **Open** → **Open**. If macOS says the app is
+  "damaged", run this once in Terminal:
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/md-editor.app"
+  ```
+- **Windows:** on the blue SmartScreen dialog click **More info** → **Run anyway**.
+  On older Windows 10 installs without the Edge WebView2 runtime, the installer downloads it.
+
+### Make md-editor the default app for `.md` files
+
+- **Windows:** right-click a `.md` file → **Open with** → **Choose another app** → **md-editor** →
+  tick **Always use this app**.
+- **macOS:** select a `.md` file in Finder → **File** → **Get Info** → **Open with:** md-editor →
+  **Change All…**
+- **Linux:** right-click a `.md` file → **Open With…** / **Properties** → choose md-editor and set
+  it as default. From a terminal:
+  ```bash
+  xdg-mime default md-editor.desktop text/markdown
+  ```
+
+## Keyboard shortcuts
+
+| Action | Windows / Linux | macOS |
+|---|---|---|
+| Switch between reading and editing | `Ctrl+E` | `Cmd+E` |
+| Save | `Ctrl+S` | `Cmd+S` |
+| Open a file | `Ctrl+O` | `Cmd+O` |
+| Close window | `Ctrl+W` | `Cmd+W` |
+
+## Build from source
+
+Requirements: [Node.js](https://nodejs.org/) 22+, [Rust](https://rustup.rs/) (stable), and on
+Linux the WebKitGTK development packages:
+
+```bash
+sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+```
+
+Then:
+
+```bash
+npm ci
+```
+
+```bash
+npm run tauri build
+```
+
+The installers are written to `src-tauri/target/release/bundle/`.
+
+For development, `npm run tauri dev` starts the app with live reload. `npm run dev` runs only the
+UI in a normal browser with a built-in sample document.
+
+### Tests
+
+```bash
+npm test
+```
+
+```bash
+npm run e2e
+```
+
+```bash
+cd src-tauri && cargo test
+```
+
+A manual checklist for each release is in [docs/manual-test.md](docs/manual-test.md).
+
+## Releasing
+
+Push a tag such as `v0.1.0`. GitHub Actions builds every installer, checks that each is under
+10 MB, and attaches them to a **draft** release that you publish by hand.
+
+## License
+
+[GPL-3.0](LICENSE)

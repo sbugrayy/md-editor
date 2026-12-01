@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+            rust-targets: ''
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin'
+            rust-targets: aarch64-apple-darwin
+          - platform: macos-latest
+            args: '--target x86_64-apple-darwin'
+            rust-targets: x86_64-apple-darwin
+          - platform: ubuntu-22.04
+            args: '--bundles deb,rpm'
+            rust-targets: ''
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install Linux build dependencies
+        if: startsWith(matrix.platform, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'md-editor ${{ github.ref_name }}'
+          releaseBody: 'See the README for installation steps. The apps are not code-signed, so macOS and Windows show a warning on first launch.'
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+
+      # The release stays a draft, so an installer over budget is never published.
+      - name: Check installer sizes (10 MB budget)
+        shell: bash
+        run: node scripts/check-size.mjs src-tauri/target
+
+  # Runs once after every platform has uploaded, so the matrix jobs never race to edit the notes.
+  release-notes:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add installer sizes to the draft release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/releases?per_page=30" --jq "[.[] | select(.tag_name == \"$TAG\")][0]" > release.json
+          jq '[.assets[] | {name, size}]' release.json > assets.json
+          set +e
+          node scripts/check-size.mjs --release-assets assets.json > table.md
+          status=$?
+          set -e
+          jq -r '.body // ""' release.json > body.md
+          printf '\n\n## Installer sizes\n\n' >> body.md
+          cat table.md >> body.md
+          gh api -X PATCH "repos/$REPO/releases/$(jq -r .id release.json)" -F body=@body.md > /dev/null
+          exit $status

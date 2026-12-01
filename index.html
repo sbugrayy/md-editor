@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>md-editor</title>
+  </head>
+  <body>
+    <button id="toggle" class="toggle" type="button" hidden></button>
+    <section id="welcome" class="welcome" hidden>
+      <button id="open" class="primary" type="button"></button>
+      <p id="drop-hint"></p>
+    </section>
+    <main id="viewer" class="viewer" hidden>
+      <article class="markdown-body"></article>
+    </main>
+    <textarea id="editor" class="editor" spellcheck="false" hidden></textarea>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

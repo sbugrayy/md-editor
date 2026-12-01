@@ -1,0 +1,21 @@
+/** Everything the UI needs from the host. Implemented over Tauri, and by a dev-only browser mock. */
+export interface Platform {
+  isMac: boolean;
+  /** Path this window was opened for, if any (consumes it). */
+  initialPath(): Promise<string | null>;
+  readDocument(path: string): Promise<string>;
+  saveDocument(path: string, contents: string): Promise<void>;
+  pickFile(): Promise<string | null>;
+  openWindow(path: string): Promise<void>;
+  documentLoaded(): Promise<void>;
+  openUrl(url: string): Promise<void>;
+  setTitle(title: string): Promise<void>;
+  closeWindow(): Promise<void>;
+  imageUrl(absPath: string): string;
+  confirmUnsaved(name: string): Promise<'save' | 'discard' | 'cancel'>;
+  showError(message: string): Promise<void>;
+  onLoadFile(cb: (path: string) => void): Promise<void>;
+  onFileDrop(cb: (paths: string[]) => void): Promise<void>;
+  /** cb resolves false to keep the window open. */
+  onCloseRequested(cb: () => Promise<boolean>): Promise<void>;
+}

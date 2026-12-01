@@ -1,0 +1,33 @@
+[package]
+name = "md-editor"
+version = "0.1.0"
+description = "A tiny Markdown viewer and editor"
+license = "GPL-3.0-only"
+repository = "https://github.com/sbugrayy/md-editor"
+edition = "2021"
+
+[lib]
+name = "md_editor_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+percent-encoding = "2"
+url = "2"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
+tauri = { version = "2", features = ["test"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
