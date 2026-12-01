@@ -4,7 +4,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, Window};
+
+use crate::geometry::{self, Geometry, Rect};
+
+/// The geometry of the window that was last moved or resized (saved to disk when a window closes).
+#[derive(Default)]
+pub struct LastGeometry(pub Mutex<Option<Geometry>>);
 
 /// Labels of windows showing the welcome screen (no document yet).
 #[derive(Default)]
@@ -62,10 +68,12 @@ pub fn open_document_window<R: Runtime>(app: &AppHandle<R>, path: Option<String>
     }
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
         .title("md-editor")
-        .inner_size(900.0, 700.0)
         .min_inner_size(400.0, 300.0)
-        .center()
         .on_navigation(is_app_url);
+    let builder = match initial_geometry(app) {
+        Some(g) => builder.position(g.x, g.y).inner_size(g.width, g.height),
+        None => builder.inner_size(900.0, 700.0).center(),
+    };
     // F5 / Ctrl+R in WebView2 would reload the page and drop unsaved edits.
     #[cfg(windows)]
     let builder = builder.browser_accelerator_keys(false);
@@ -77,6 +85,57 @@ pub fn open_document_window<R: Runtime>(app: &AppHandle<R>, path: Option<String>
 pub fn forget_window<R: Runtime>(app: &AppHandle<R>, label: &str) {
     app.state::<PristineWindows>().0.lock().unwrap().remove(label);
     app.state::<PendingPaths>().0.lock().unwrap().remove(label);
+}
+
+fn logical_rect(m: &tauri::Monitor) -> Rect {
+    let scale = m.scale_factor();
+    let pos = m.position().to_logical::<f64>(scale);
+    let size = m.size().to_logical::<f64>(scale);
+    Rect { x: pos.x, y: pos.y, width: size.width, height: size.height }
+}
+
+/// Saved geometry adjusted to the monitors that exist now and to the windows already open.
+fn initial_geometry<R: Runtime>(app: &AppHandle<R>) -> Option<Geometry> {
+    let saved = app.state::<LastGeometry>().0.lock().unwrap().or_else(|| {
+        app.path().app_config_dir().ok().and_then(|dir| geometry::load(&dir))
+    })?;
+    let monitors: Vec<Rect> = app.available_monitors().ok()?.iter().map(logical_rect).collect();
+    let primary = app.primary_monitor().ok().flatten().map(|m| logical_rect(&m)).or(monitors.first().copied())?;
+    let taken: Vec<(f64, f64)> = app
+        .webview_windows()
+        .values()
+        .filter_map(|w| {
+            let scale = w.scale_factor().ok()?;
+            let p = w.outer_position().ok()?.to_logical::<f64>(scale);
+            Some((p.x, p.y))
+        })
+        .collect();
+    geometry::place(Some(saved), &monitors, primary, &taken)
+}
+
+/// Records a window's normal (not maximized, fullscreen or minimized) geometry.
+pub fn remember_geometry<R: Runtime>(window: &Window<R>) {
+    let normal = !window.is_maximized().unwrap_or(false)
+        && !window.is_fullscreen().unwrap_or(false)
+        && !window.is_minimized().unwrap_or(false);
+    if !normal {
+        return;
+    }
+    let (Ok(scale), Ok(pos), Ok(size)) = (window.scale_factor(), window.outer_position(), window.inner_size()) else {
+        return;
+    };
+    let pos = pos.to_logical::<f64>(scale);
+    let size = size.to_logical::<f64>(scale);
+    *window.app_handle().state::<LastGeometry>().0.lock().unwrap() =
+        Some(Geometry { x: pos.x, y: pos.y, width: size.width, height: size.height });
+}
+
+/// Writes the last remembered geometry to the app's config folder.
+pub fn persist_geometry<R: Runtime>(app: &AppHandle<R>) {
+    let last = *app.state::<LastGeometry>().0.lock().unwrap();
+    if let (Some(g), Ok(dir)) = (last, app.path().app_config_dir()) {
+        geometry::save(&dir, &g);
+    }
 }
 
 #[cfg(test)]

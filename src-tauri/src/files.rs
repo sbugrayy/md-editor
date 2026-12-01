@@ -3,6 +3,18 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// (modified time in ms since the Unix epoch, size in bytes), or None if the file is missing.
+/// Used to notice when another program changes the open document.
+pub fn stamp(path: &Path) -> Option<(u64, u64)> {
+    let meta = fs::metadata(path).ok()?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as u64);
+    Some((modified, meta.len()))
+}
+
 /// Reads a UTF-8 text file. A BOM, if present, stays in the returned string.
 /// Non-UTF-8 files are rejected so that saving can never corrupt them.
 pub fn read_text(path: &Path) -> Result<String, String> {
@@ -40,6 +52,25 @@ pub fn write_text_atomic(path: &Path, contents: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::fs;
+    use std::path::Path;
+
+    #[test]
+    fn stamp_changes_when_file_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.md");
+        fs::write(&p, "one").unwrap();
+        let first = stamp(&p).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(&p, "two two").unwrap();
+        let second = stamp(&p).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(second.1, 7);
+    }
+
+    #[test]
+    fn stamp_none_for_missing_file() {
+        assert_eq!(stamp(Path::new("/definitely/not/here.md")), None);
+    }
 
     #[test]
     fn read_text_keeps_bom() {

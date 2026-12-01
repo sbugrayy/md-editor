@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, State, Window};
 
-use crate::files::{read_text, write_text_atomic};
+use crate::files::{read_text, stamp, write_text_atomic};
 use crate::windows::{self, PendingPaths, PristineWindows};
 
 /// Files this app instance has read; only these may be written.
@@ -32,6 +32,18 @@ pub fn read_document(path: String, allowed: State<'_, AllowedWrites>) -> Result<
     let text = read_text(Path::new(&path))?;
     allowed.allow(&path);
     Ok(text)
+}
+
+/// When and how big the file last was on disk, so the window can notice outside changes.
+#[derive(serde::Serialize)]
+pub struct Stamp {
+    modified: u64,
+    size: u64,
+}
+
+#[tauri::command]
+pub fn document_stamp(path: String) -> Option<Stamp> {
+    stamp(Path::new(&path)).map(|(modified, size)| Stamp { modified, size })
 }
 
 #[tauri::command]
