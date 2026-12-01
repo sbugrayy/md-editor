@@ -207,3 +207,33 @@ test('welcome screen lists recently opened files', async ({ page }) => {
   await item.click();
   await expect(page.locator('.markdown-body h1')).toBeVisible();
 });
+
+test.describe('external changes', () => {
+  test('clean document reloads after an external change', async ({ page }) => {
+    await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Changed outside\n\nNew text.\n'));
+    await expect(page.locator('.markdown-body h1')).toHaveText('Changed outside', { timeout: 4000 });
+    await expect(page).toHaveTitle('README.md — md-editor');
+    expect(await mock<string[]>(page, 'reloadAsked')).toEqual([]);
+  });
+
+  test('dirty document asks before reloading and keeps edits on "keep"', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await page.locator('#editor').press(`${mod}+End`);
+    await page.locator('#editor').pressSequentially('MINE');
+    await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Theirs\n'));
+    await expect.poll(() => mock<string[]>(page, 'reloadAsked'), { timeout: 4000 }).toEqual(['README.md']);
+    await expect(page.locator('#editor')).toHaveValue(/MINE$/);
+    await expect(page).toHaveTitle('• README.md — md-editor');
+  });
+
+  test('saving does not count as an outside change', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await page.locator('#editor').press(`${mod}+End`);
+    await page.locator('#editor').pressSequentially('x');
+    await page.keyboard.press(`${mod}+s`);
+    await page.locator('#editor').pressSequentially('y');
+    await page.waitForTimeout(2500);
+    expect(await mock<string[]>(page, 'reloadAsked')).toEqual([]);
+    await expect(page.locator('#editor')).toHaveValue(/xy$/);
+  });
+});

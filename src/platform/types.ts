@@ -1,3 +1,5 @@
+import type { Stamp } from '../document/watch';
+
 /** Everything the UI needs from the host. Implemented over Tauri, and by a dev-only browser mock. */
 export interface Platform {
   isMac: boolean;
@@ -16,6 +18,10 @@ export interface Platform {
   showError(message: string): Promise<void>;
   onLoadFile(cb: (path: string) => void): Promise<void>;
   onFileDrop(cb: (paths: string[]) => void): Promise<void>;
+  /** (modified time, size) of a file, or null if it is missing. */
+  documentStamp(path: string): Promise<Stamp | null>;
+  confirmReload(name: string): Promise<'reload' | 'keep'>;
+  onFocus(cb: () => void): Promise<void>;
   /** cb resolves false to keep the window open. */
   onCloseRequested(cb: () => Promise<boolean>): Promise<void>;
 }

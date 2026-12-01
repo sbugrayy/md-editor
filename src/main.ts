@@ -1,6 +1,7 @@
 import './styles/app.css';
 import './styles/markdown.css';
 import { DocState } from './document/state';
+import { FileWatcher } from './document/watch';
 import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs } from './prefs';
 import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markdown/mermaid';
 import { renderMarkdown } from './markdown/render';
@@ -315,6 +316,56 @@ function startApp(platform: Platform): void {
     await renderMermaidBlocks(article);
   }
 
+  // ---- Outside changes -------------------------------------------------------
+
+  let saving = false;
+  let asking = false;
+
+  async function reloadFromDisk(): Promise<void> {
+    if (!doc?.path) return;
+    let raw: string;
+    try {
+      raw = await platform.readDocument(doc.path);
+    } catch {
+      return; // gone or unreadable: keep what is on screen
+    }
+    if (mode === 'read') {
+      const ratio = scrollRatio(viewer);
+      doc.load(doc.path, raw);
+      await render();
+      applyRatio(viewer, ratio);
+    } else {
+      const { selectionStart, selectionEnd, scrollTop } = editor;
+      doc.load(doc.path, raw);
+      editor.value = doc.body;
+      editor.setSelectionRange(Math.min(selectionStart, editor.value.length), Math.min(selectionEnd, editor.value.length));
+      editor.scrollTop = scrollTop;
+      setHeadings(headingsFromSource(editor.value));
+    }
+    updateTitle();
+  }
+
+  async function onOutsideChange(): Promise<void> {
+    if (!doc?.path || saving || asking) return;
+    if (doc.dirty) {
+      asking = true;
+      const answer = await platform.confirmReload(doc.fileName ?? strings.appName).finally(() => (asking = false));
+      if (answer !== 'reload') return;
+    }
+    await reloadFromDisk();
+  }
+
+  const watcher = new FileWatcher(
+    (path) => platform.documentStamp(path),
+    () => void onOutsideChange(),
+  );
+  watcher.start(2000);
+
+  async function watchCurrent(): Promise<void> {
+    const path = doc?.path ?? null;
+    watcher.watch(path, path ? await platform.documentStamp(path).catch(() => null) : null);
+  }
+
   /** Opens `path` in this window; resolves false if it could not be read. */
   async function loadPath(path: string, fromRecent = false): Promise<boolean> {
     if (doc?.path === path) return true;
@@ -332,6 +383,7 @@ function startApp(platform: Platform): void {
     showMode();
     viewer.scrollTop = 0;
     updateTitle();
+    await watchCurrent();
     await platform.documentLoaded();
     await render();
     return true;
@@ -339,13 +391,17 @@ function startApp(platform: Platform): void {
 
   async function save(): Promise<boolean> {
     if (!doc?.path) return false;
+    saving = true;
     try {
       await doc.save(platform.saveDocument);
+      watcher.acknowledge(await platform.documentStamp(doc.path).catch(() => null));
       updateTitle();
       return true;
     } catch (e) {
       await platform.showError(strings.saveFailed + errorText(e));
       return false;
+    } finally {
+      saving = false;
     }
   }
 
@@ -464,6 +520,7 @@ function startApp(platform: Platform): void {
       if (first) void openOther(first);
     });
     await platform.onCloseRequested(confirmLeave);
+    await platform.onFocus(() => void watcher.check());
     showMode();
     updateTitle();
     showRecent();

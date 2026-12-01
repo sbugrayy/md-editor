@@ -75,15 +75,29 @@ The end.
 
 interface MockState {
   errors: string[];
+  reloadAsked: string[];
+  reloadAnswer: 'reload' | 'keep';
+  writeExternally: (path: string, contents: string) => void;
   saved: { path: string; contents: string }[];
   openedUrls: string[];
   openedWindows: string[];
 }
 
 export function createMockPlatform(): Platform {
-  const state: MockState = { errors: [], saved: [], openedUrls: [], openedWindows: [] };
-  (window as unknown as { __mock: MockState }).__mock = state;
   const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE };
+  const stamps: Record<string, { modified: number; size: number }> = {};
+  for (const [p, c] of Object.entries(files)) stamps[p] = { modified: 1, size: c.length };
+  const state: MockState = {
+    errors: [],
+    reloadAsked: [],
+    reloadAnswer: 'keep',
+    writeExternally: (path, contents) => {
+      files[path] = contents;
+      stamps[path] = { modified: Date.now(), size: contents.length };
+    },
+    saved: [], openedUrls: [], openedWindows: [] };
+  (window as unknown as { __mock: MockState }).__mock = state;
+  
   return {
     isMac: /Mac/i.test(navigator.userAgent),
     initialPath: async () => {
@@ -97,6 +111,7 @@ export function createMockPlatform(): Platform {
     },
     saveDocument: async (path, contents) => {
       files[path] = contents;
+      stamps[path] = { modified: Date.now(), size: contents.length };
       state.saved.push({ path, contents });
     },
     pickFile: async () => '/sample/README.md',
@@ -111,6 +126,12 @@ export function createMockPlatform(): Platform {
     imageUrl: () => PIC,
     confirmUnsaved: async () => 'discard',
     showError: async (msg) => void state.errors.push(msg),
+    documentStamp: async (path) => stamps[path] ?? null,
+    confirmReload: async (name) => {
+      state.reloadAsked.push(name);
+      return state.reloadAnswer;
+    },
+    onFocus: async () => {},
     onLoadFile: async () => {},
     onFileDrop: async () => {},
     onCloseRequested: async () => {},

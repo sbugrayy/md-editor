@@ -4,6 +4,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { message, open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { strings } from '../strings';
+import type { Stamp } from '../document/watch';
 import type { Platform } from './types';
 
 export function createTauriPlatform(): Platform {
@@ -36,6 +37,20 @@ export function createTauriPlatform(): Platform {
       if (answer === strings.save || answer === 'Yes') return 'save';
       if (answer === strings.dontSave || answer === 'No') return 'discard';
       return 'cancel';
+    },
+    documentStamp: (path) => invoke<Stamp | null>('document_stamp', { path }),
+    async confirmReload(name) {
+      const answer = await message(strings.changedMessage(name), {
+        title: strings.changedTitle,
+        kind: 'warning',
+        buttons: { ok: strings.reloadFromDisk, cancel: strings.keepMine },
+      });
+      return answer === strings.reloadFromDisk || answer === 'Ok' ? 'reload' : 'keep';
+    },
+    async onFocus(cb) {
+      await win.onFocusChanged(({ payload: focused }) => {
+        if (focused) cb();
+      });
     },
     async showError(msg) {
       await message(msg, { title: strings.appName, kind: 'error' });
