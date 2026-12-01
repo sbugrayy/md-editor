@@ -1,7 +1,7 @@
 # md-editor — Tasarım Dokümanı
 
 Tarih: 2026-12-01
-Durum: Onay bekliyor
+Durum: Onaylandı
 
 ## 1. Amaç ve neden
 
@@ -184,7 +184,7 @@ ilişkilendirilir.
 
 **AppImage üretilmeyecek.** Tauri'nin AppImage çıktısı WebKitGTK'yı paketin içine
 koyduğu için 70 MB'ın üzerine çıkıyor ve 10 MB sınırını açıkça aşıyor.
-*(Kullanıcı onayı bekleniyor, bkz. bölüm 10.)*
+Kullanıcı bu kararı onayladı.
 
 Uygulama kimliği: `io.github.sbugrayy.mdeditor`. Görünen ad: `md-editor`.
 
@@ -226,8 +226,7 @@ Uygulama kimliği: `io.github.sbugrayy.mdeditor`. Görünen ad: `md-editor`.
 - Uygulama simgesi (ilk sürüm için sade, geçici bir simge yeterli).
 - Rust ve ön uç tarafındaki dosya/klasör düzeni.
 
-## 10. Açık sorular
+## 10. Alınan kararlar
 
-1. **Linux AppImage:** AppImage olmadan Linux kullanıcıları yalnızca `.deb` (Ubuntu,
-   Debian, Mint…) ve `.rpm` (Fedora, openSUSE…) alır. Arch gibi dağıtımlar kaynaktan
-   derlemek zorunda kalır. Öneri: AppImage'ı çıkarmak.
+1. **Linux AppImage:** Çıkarıldı. Linux için yalnızca `.deb` ve `.rpm` paketleri
+   üretilecek. Diğer dağıtımların kullanıcıları kaynaktan derleyecek.
