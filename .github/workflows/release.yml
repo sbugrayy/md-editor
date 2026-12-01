@@ -80,14 +80,26 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
-          gh api "repos/$REPO/releases?per_page=30" --jq "[.[] | select(.tag_name == \"$TAG\")][0]" > release.json
-          jq '[.assets[] | {name, size}]' release.json > assets.json
+          # A draft that was edited without its tag shows up as "untagged-…", so also match by name.
+          gh api "repos/$REPO/releases?per_page=30" \
+            --jq "[.[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"md-editor $TAG\"))][0]" > release.json
+          id=$(jq -r '.id' release.json)
+          if [ "$id" = "null" ]; then echo "No release found for $TAG"; exit 1; fi
+
+          # tauri-action also uploads the zipped .app bundles; users only need the .dmg.
+          for asset in $(jq -r '.assets[] | select(.name | endswith(".app.tar.gz")) | .id' release.json); do
+            gh api -X DELETE "repos/$REPO/releases/assets/$asset"
+          done
+
+          jq '[.assets[] | select(.name | endswith(".app.tar.gz") | not) | {name, size}]' release.json > assets.json
           set +e
           node scripts/check-size.mjs --release-assets assets.json > table.md
           status=$?
           set -e
-          jq -r '.body // ""' release.json > body.md
+          # Rebuild the notes so a re-run replaces the size table instead of adding a second one.
+          jq -r '(.body // "") | split("\n\n## Installer sizes")[0] | sub("\\s+$"; "")' release.json > body.md
           printf '\n\n## Installer sizes\n\n' >> body.md
           cat table.md >> body.md
-          gh api -X PATCH "repos/$REPO/releases/$(jq -r .id release.json)" -F body=@body.md > /dev/null
+          # Send tag_name too: editing a draft without it detaches the draft from its tag.
+          gh api -X PATCH "repos/$REPO/releases/$id" -f tag_name="$TAG" -F body=@body.md > /dev/null
           exit $status
