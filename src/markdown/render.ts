@@ -70,6 +70,12 @@ export async function renderMarkdown(source: string): Promise<string> {
   return DOMPurify.sanitize(prefix + md.render(body), {
     USE_PROFILES: { html: true, svg: true, mathMl: true },
     ADD_ATTR: ['target'],
-    FORBID_TAGS: ['style'],
+    // Forms could navigate the window away (and post field contents); task-list
+    // checkboxes still need <input>.
+    FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea'],
+    FORBID_ATTR: ['formaction'],
+    // Prefix ids with "user-content-" (as GitHub does) so headings like "Scripts"
+    // keep their ids instead of being stripped as DOM-clobbering.
+    SANITIZE_NAMED_PROPS: true,
   });
 }

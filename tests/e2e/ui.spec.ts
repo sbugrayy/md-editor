@@ -57,3 +57,47 @@ test('link to another markdown file opens a window', async ({ page }) => {
   await page.locator('.markdown-body a[href="docs/other.md"]').click();
   expect(await mock<string[]>(page, 'openedWindows')).toEqual(['/sample/docs/other.md']);
 });
+
+test.describe('edge cases', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/?file=/sample/edge.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Edge cases');
+  });
+
+  test('broken diagram shows an inline error and leaves nothing else behind', async ({ page }) => {
+    await expect(page.locator('.mermaid-error')).toBeVisible({ timeout: 15000 });
+    await page.keyboard.press(`${mod}+e`);
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('.mermaid-error')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('body > [id^="dmermaid"], body > [id^="mermaid"]')).toHaveCount(0);
+    await expect(page.locator('text=Syntax error in text')).toHaveCount(0);
+  });
+
+  test('in-page link to a heading named like a document property scrolls to it', async ({ page }) => {
+    await page.locator('.markdown-body a[href="#scripts"]').click();
+    await expect.poll(() => page.locator('#viewer').evaluate((v) => v.scrollTop)).toBeGreaterThan(500);
+  });
+
+  test('a link that cannot be opened shows an error', async ({ page }) => {
+    await page.locator('.markdown-body a[href="https://fail.example/"]').click();
+    await expect.poll(() => mock<string[]>(page, 'errors')).toHaveLength(1);
+  });
+});
+
+test('reload keys, context menu and unload are blocked while edits are unsaved', async ({ page }) => {
+  await page.keyboard.press(`${mod}+e`);
+  await page.locator('#editor').pressSequentially('unsaved');
+  const prevented = await page.evaluate(() => {
+    const fire = (target: EventTarget, ev: Event) => (target.dispatchEvent(ev), ev.defaultPrevented);
+    const key = (k: string, ctrlKey = false) =>
+      fire(window, new KeyboardEvent('keydown', { key: k, ctrlKey, cancelable: true, bubbles: true }));
+    return {
+      f5: key('F5'),
+      ctrlR: key('r', true),
+      contextMenu: fire(document.querySelector('.markdown-body')!, new MouseEvent('contextmenu', { cancelable: true, bubbles: true })),
+      beforeUnload: fire(window, new Event('beforeunload', { cancelable: true })),
+    };
+  });
+  expect(prevented).toEqual({ f5: true, ctrlR: true, contextMenu: true, beforeUnload: true });
+  await expect(page).toHaveTitle('• README.md — md-editor');
+});

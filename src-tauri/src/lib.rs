@@ -2,6 +2,8 @@ mod commands;
 mod files;
 mod images;
 mod launch;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod menu;
 mod windows;
 
 use tauri::{Manager, WindowEvent};
@@ -10,7 +12,15 @@ use commands::AllowedWrites;
 use windows::{PendingPaths, PristineWindows};
 
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Our own macOS menu so Cmd+Q goes through each window's unsaved-changes prompt.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::app_menu).on_menu_event(|app, event| {
+        if event.id() == menu::QUIT_ID {
+            menu::request_quit(app);
+        }
+    });
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AllowedWrites::default())
@@ -33,7 +43,8 @@ pub fn run() {
         })
         .setup(|app| {
             let handle = app.handle();
-            for path in launch::paths_from_args(std::env::args()) {
+            let cwd = std::env::current_dir().unwrap_or_default();
+            for path in launch::paths_from_args(std::env::args_os(), &cwd) {
                 windows::open_document_window(handle, Some(path.to_string_lossy().into_owned()))?;
             }
             // On macOS a double-clicked file arrives later as RunEvent::Opened, so the

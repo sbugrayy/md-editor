@@ -17,3 +17,14 @@ describe('matchShortcut', () => {
   });
   it('plain letters are null', () => expect(matchShortcut(key('s'), false)).toBeNull());
 });
+
+describe('isReloadKey', async () => {
+  const { isReloadKey } = await import('../../src/view/shortcuts');
+  it('F5 and Ctrl/Cmd+R (with or without Shift) are reload keys', () => {
+    expect(isReloadKey(key('F5'))).toBe(true);
+    expect(isReloadKey(key('r', { ctrlKey: true }))).toBe(true);
+    expect(isReloadKey(key('R', { ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(isReloadKey(key('r', { metaKey: true }))).toBe(true);
+  });
+  it('plain r is not', () => expect(isReloadKey(key('r'))).toBe(false));
+});

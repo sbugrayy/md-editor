@@ -9,11 +9,22 @@ const defaultRender: MermaidRender = async (id, code) => {
   const { default: mermaid } = await import('mermaid');
   if (!initialized) {
     const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default' });
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      theme: dark ? 'dark' : 'default',
+      suppressErrorRendering: true,
+    });
     initialized = true;
   }
-  const { svg } = await mermaid.render(id, code);
-  return svg;
+  try {
+    const { svg } = await mermaid.render(id, code);
+    return svg;
+  } finally {
+    // mermaid leaves its temporary container in <body> when rendering fails
+    document.getElementById(`d${id}`)?.remove();
+    document.getElementById(id)?.remove();
+  }
 };
 
 /** Replaces every `pre.mermaid` under root with its diagram, or an error box if it fails. */

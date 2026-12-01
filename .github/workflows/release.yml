@@ -66,3 +66,28 @@ jobs:
       - name: Check installer sizes (10 MB budget)
         shell: bash
         run: node scripts/check-size.mjs src-tauri/target
+
+  # Runs once after every platform has uploaded, so the matrix jobs never race to edit the notes.
+  release-notes:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add installer sizes to the draft release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/releases?per_page=30" --jq "[.[] | select(.tag_name == \"$TAG\")][0]" > release.json
+          jq '[.assets[] | {name, size}]' release.json > assets.json
+          set +e
+          node scripts/check-size.mjs --release-assets assets.json > table.md
+          status=$?
+          set -e
+          jq -r '.body // ""' release.json > body.md
+          printf '\n\n## Installer sizes\n\n' >> body.md
+          cat table.md >> body.md
+          gh api -X PATCH "repos/$REPO/releases/$(jq -r .id release.json)" -F body=@body.md > /dev/null
+          exit $status

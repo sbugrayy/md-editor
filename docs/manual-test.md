@@ -27,3 +27,10 @@ Use a test folder containing:
 | 15 | Make a file read-only, edit it, save | Error message; title keeps `• `; edits stay |
 | 16 | Open a non-UTF-8 file (e.g. saved as Windows-1254) | Error message, nothing opened for editing |
 | 17 | Switch the OS to dark mode and reopen | Dark theme, readable code colors and diagram |
+| 18 | macOS: edit, then press `Cmd+Q` (also: Quit from the Dock) | Save / Don't Save / Cancel prompt for each window with changes; Cancel keeps the app open |
+| 19 | Edit, then press `F5` / `Ctrl+R` / right-click → look for Reload | Nothing reloads; edits stay |
+| 20 | Open a file in a folder with spaces and non-ASCII letters (`Notlarım/a b.md`) with `![](resim%201.png)` and `![](görsel.png)` | Both images show |
+| 21 | Open a document with a broken ` ```mermaid ` block | An error box replaces that diagram only; nothing else appears on the page |
+| 22 | Windows: open a `.md` file from a network share (`\\server\share\…`) with a relative image | Image shows; links to other `.md` files open |
+| 23 | Terminal: `cd` into the test folder and run `md-editor notes.md` | Opens with images showing |
+| 24 | A document with `<form action="https://example.com"><button>Go</button></form>` | No form or button is shown; the window never navigates away |

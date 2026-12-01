@@ -59,16 +59,31 @@ graph LR
 > Quotes, \`inline code\`, and <details><summary>raw HTML</summary>work too.</details>
 `;
 
+const EDGE = `# Edge cases
+
+[Jump to scripts](#scripts) · [broken link](https://fail.example/)
+
+\`\`\`mermaid
+graph TD; A-->
+\`\`\`
+
+${'Filler paragraph.\n\n'.repeat(60)}
+## Scripts
+
+The end.
+`;
+
 interface MockState {
+  errors: string[];
   saved: { path: string; contents: string }[];
   openedUrls: string[];
   openedWindows: string[];
 }
 
 export function createMockPlatform(): Platform {
-  const state: MockState = { saved: [], openedUrls: [], openedWindows: [] };
+  const state: MockState = { errors: [], saved: [], openedUrls: [], openedWindows: [] };
   (window as unknown as { __mock: MockState }).__mock = state;
-  const files: Record<string, string> = { '/sample/README.md': SAMPLE };
+  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE };
   return {
     isMac: /Mac/i.test(navigator.userAgent),
     initialPath: async () => new URLSearchParams(location.search).get('file') ?? '/sample/README.md',
@@ -83,12 +98,15 @@ export function createMockPlatform(): Platform {
     pickFile: async () => '/sample/README.md',
     openWindow: async (path) => void state.openedWindows.push(path),
     documentLoaded: async () => {},
-    openUrl: async (url) => void state.openedUrls.push(url),
+    openUrl: async (url) => {
+      if (url.includes('fail.example')) throw new Error('Not allowed to open this URL');
+      state.openedUrls.push(url);
+    },
     setTitle: async (title) => void (document.title = title),
     closeWindow: async () => {},
     imageUrl: () => PIC,
     confirmUnsaved: async () => 'discard',
-    showError: async (msg) => console.error(msg),
+    showError: async (msg) => void state.errors.push(msg),
     onLoadFile: async () => {},
     onFileDrop: async () => {},
     onCloseRequested: async () => {},

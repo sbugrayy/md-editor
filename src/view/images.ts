@@ -3,7 +3,9 @@ import { hasScheme, resolveAgainstDoc, safeDecode } from './paths';
 /** Absolute file path for a local image `src`, or null for remote/data/other-scheme sources. */
 export function resolveImagePath(src: string, docPath: string): string | null {
   if (!src || hasScheme(src)) return null;
-  return resolveAgainstDoc(safeDecode(src), docPath);
+  const pathPart = src.split(/[?#]/)[0];
+  if (!pathPart) return null;
+  return resolveAgainstDoc(safeDecode(pathPart), docPath);
 }
 
 /** Points every local `<img>` under root at the URL `toUrl` gives for its absolute path. */

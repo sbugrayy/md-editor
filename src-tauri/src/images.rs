@@ -26,7 +26,7 @@ pub fn decode_image_path(uri_path: &str) -> PathBuf {
     if let Some(rest) = decoded.strip_prefix('/') {
         let b = rest.as_bytes();
         let is_drive = b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
-        if rest.starts_with('/') || is_drive {
+        if rest.starts_with('/') || rest.starts_with("\\\\") || is_drive {
             return PathBuf::from(rest);
         }
     }
@@ -75,6 +75,14 @@ mod tests {
         assert_eq!(
             decode_image_path("/C%3A%5CUsers%5CAy%C5%9Fe%5Cg.png"),
             PathBuf::from("C:\\Users\\Ayşe\\g.png")
+        );
+    }
+
+    #[test]
+    fn decode_image_path_keeps_unc_paths() {
+        assert_eq!(
+            decode_image_path("/%5C%5Cnas%5Cdocs%5Ca.png"),
+            PathBuf::from("\\\\nas\\docs\\a.png")
         );
     }
 

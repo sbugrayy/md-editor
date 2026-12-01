@@ -1,4 +1,4 @@
-/** Minimal path helpers that work for both POSIX (`/a/b`) and Windows (`C:\a\b`) paths. */
+/** Minimal path helpers for POSIX (`/a/b`), Windows (`C:\a\b`) and UNC (`\\server\share\a`) paths. */
 
 /** True for `scheme:` URLs; a Windows drive letter (`C:`) is not a scheme. */
 export function hasScheme(s: string): boolean {
@@ -22,27 +22,33 @@ export function safeDecode(s: string): string {
   }
 }
 
-function normalize(segments: string[], sep: string): string {
+/** Splits a path into its root (null when relative) and the remaining segments. */
+function splitRoot(p: string, sep: string): { root: string | null; segments: string[] } {
+  const unc = /^[\\/]{2}([^\\/]+)(.*)$/.exec(p);
+  if (unc) return { root: `${sep}${sep}${unc[1]}`, segments: unc[2].split(/[\\/]/) };
+  const drive = /^([a-zA-Z]:)(.*)$/.exec(p);
+  if (drive) return { root: drive[1], segments: drive[2].split(/[\\/]/) };
+  if (p.startsWith('/') || p.startsWith('\\')) return { root: '', segments: p.split(/[\\/]/) };
+  return { root: null, segments: p.split(/[\\/]/) };
+}
+
+function normalize(root: string | null, segments: string[], sep: string): string {
   const out: string[] = [];
-  segments.forEach((seg, i) => {
-    if (i === 0) {
-      out.push(seg); // '' for POSIX root, 'C:' for a drive
-      return;
-    }
-    if (seg === '' || seg === '.') return;
-    if (seg === '..') {
-      if (out.length > 1) out.pop();
-      return;
-    }
-    out.push(seg);
-  });
-  return out.length === 1 ? out[0] + sep : out.join(sep);
+  for (const seg of segments) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') out.pop();
+    else out.push(seg);
+  }
+  return root === null ? out.join(sep) : root + sep + out.join(sep);
 }
 
 /** Resolves `rel` (already decoded) against the directory containing `docPath`. */
 export function resolveAgainstDoc(rel: string, docPath: string): string {
   const sep = separatorOf(docPath);
-  if (isAbsolutePath(rel)) return normalize(rel.split(/[\\/]/), sep);
-  const dir = docPath.split(/[\\/]/).slice(0, -1);
-  return normalize([...dir, ...rel.split(/[\\/]/)], sep);
+  if (isAbsolutePath(rel)) {
+    const { root, segments } = splitRoot(rel, separatorOf(rel));
+    return normalize(root, segments, separatorOf(rel));
+  }
+  const { root, segments } = splitRoot(docPath, sep);
+  return normalize(root, [...segments.slice(0, -1), ...rel.split(/[\\/]/)], sep);
 }

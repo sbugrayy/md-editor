@@ -6,8 +6,8 @@ import { renderMarkdown } from './markdown/render';
 import type { Platform } from './platform/types';
 import { strings } from './strings';
 import { rewriteLocalImages } from './view/images';
-import { classifyLink } from './view/links';
-import { matchShortcut } from './view/shortcuts';
+import { classifyLink, findAnchor } from './view/links';
+import { isReloadKey, matchShortcut } from './view/shortcuts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -145,6 +145,11 @@ function startApp(platform: Platform): void {
   });
 
   window.addEventListener('keydown', (e) => {
+    // A reload would silently drop unsaved edits and the open document.
+    if (isReloadKey(e)) {
+      e.preventDefault();
+      return;
+    }
     const shortcut = matchShortcut(e, platform.isMac);
     if (!shortcut) return;
     e.preventDefault();
@@ -159,9 +164,22 @@ function startApp(platform: Platform): void {
     if (!a) return;
     e.preventDefault();
     const action = classifyLink(a.getAttribute('href') ?? '', doc?.path ?? null);
-    if (action.kind === 'external') void platform.openUrl(action.url);
-    else if (action.kind === 'anchor') document.getElementById(action.id)?.scrollIntoView();
-    else if (action.kind === 'markdown') void platform.openWindow(action.path);
+    if (action.kind === 'external') platform.openUrl(action.url).catch(reportError);
+    else if (action.kind === 'anchor') findAnchor(article, action.id)?.scrollIntoView();
+    else if (action.kind === 'markdown') platform.openWindow(action.path).catch(reportError);
+  });
+
+  function reportError(e: unknown): void {
+    void platform.showError(errorText(e));
+  }
+
+  // The web view's own context menu offers Reload; keep it only for text editing.
+  window.addEventListener('contextmenu', (e) => {
+    if (e.target !== editor) e.preventDefault();
+  });
+
+  window.addEventListener('beforeunload', (e) => {
+    if (doc?.dirty) e.preventDefault();
   });
 
   // Keep the webview from navigating to a file dropped outside our handler.

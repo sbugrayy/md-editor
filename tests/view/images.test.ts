@@ -39,3 +39,15 @@ describe('rewriteLocalImages', () => {
     expect(srcs).toEqual(['u:/d/a.png', 'https://x.org/b.png']);
   });
 });
+
+describe('review fixes: images', () => {
+  it('ignores ?query and #fragment in local image sources', () => {
+    expect(resolveImagePath('docs/a.png?raw=true', '/d/a.md')).toBe('/d/docs/a.png');
+    expect(resolveImagePath('a.svg#icon', '/d/a.md')).toBe('/d/a.svg');
+  });
+
+  it('keeps UNC prefixes', () => {
+    expect(resolveImagePath('img/a.png', '\\\\nas\\docs\\readme.md')).toBe('\\\\nas\\docs\\img\\a.png');
+    expect(resolveImagePath('../a.png', '\\\\nas\\docs\\sub\\readme.md')).toBe('\\\\nas\\docs\\a.png');
+  });
+});

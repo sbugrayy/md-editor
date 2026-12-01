@@ -33,3 +33,18 @@ describe('classifyLink', () => {
     expect(classifyLink('report.pdf', '/d/a.md')).toEqual({ kind: 'none' });
   });
 });
+
+describe('review fixes: links', () => {
+  it('findAnchor finds prefixed heading ids inside the document only', async () => {
+    const { findAnchor } = await import('../../src/view/links');
+    document.body.innerHTML = '<button id="open"></button><article><h2 id="user-content-open">Open</h2><h2 id="user-content-çok">Ç</h2></article>';
+    const article = document.querySelector('article')!;
+    expect(findAnchor(article, 'open')?.tagName).toBe('H2');
+    expect(findAnchor(article, 'çok')?.tagName).toBe('H2');
+    expect(findAnchor(article, 'missing')).toBeNull();
+  });
+
+  it('UNC document paths keep their leading backslashes', () => {
+    expect(classifyLink('b.md', '\\\\nas\\docs\\a.md')).toEqual({ kind: 'markdown', path: '\\\\nas\\docs\\b.md' });
+  });
+});

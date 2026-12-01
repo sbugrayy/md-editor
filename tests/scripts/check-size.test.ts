@@ -38,3 +38,19 @@ describe('check-size', () => {
     expect(oversized(files).map((f: { name: string }) => f.name)).toEqual(['big.dmg']);
   });
 });
+
+describe('release notes table', async () => {
+  // @ts-expect-error plain .mjs script without type declarations
+  const { releaseNotesTable } = await import('../../scripts/check-size.mjs');
+  it('lists installer assets with sizes and flags oversized ones', () => {
+    const { table, over } = releaseNotesTable([
+      { name: 'md-editor_0.1.0_x64-setup.exe', size: 4_500_000 },
+      { name: 'md-editor_0.1.0_aarch64.dmg', size: 12_000_000 },
+      { name: 'md-editor.app.tar.gz', size: 1 },
+    ]);
+    expect(table).toContain('| md-editor_0.1.0_x64-setup.exe | 4.50 MB |');
+    expect(table).toContain('| md-editor_0.1.0_aarch64.dmg | 12.00 MB |');
+    expect(table).not.toContain('tar.gz');
+    expect(over).toEqual(['md-editor_0.1.0_aarch64.dmg']);
+  });
+});
