@@ -40,10 +40,11 @@ let withMath: Md | null = null;
 
 async function mathParser(): Promise<Md> {
   if (!withMath) {
-    const [{ default: katexPlugin }] = await Promise.all([
-      import('@vscode/markdown-it-katex'),
-      import('katex/dist/katex.min.css'),
-    ]);
+    const [mod] = await Promise.all([import('@vscode/markdown-it-katex'), import('katex/dist/katex.min.css')]);
+    // CommonJS module with `exports.default`: depending on the bundler the plugin is
+    // `mod.default` or `mod.default.default`.
+    const exported = mod.default as unknown as { default?: typeof mod.default };
+    const katexPlugin = exported.default ?? mod.default;
     const md = createParser();
     md.use(katexPlugin);
     withMath = md;
