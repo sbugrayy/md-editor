@@ -8,6 +8,19 @@ that already ships with your operating system instead of bundling a browser.
 
 ![md-editor showing a Markdown document](docs/images/screenshot-light.png)
 
+## Features
+
+- Opens `.md` / `.markdown` files with a double-click, in reading mode
+- GitHub-style rendering: tables, task lists, highlighted code, images, math (KaTeX), diagrams (Mermaid)
+- **Outline** of the document's headings on the left; the section you're reading is highlighted
+- **Find in document**, case-insensitive and aware of Turkish `İ`/`ı`
+- **Text size** you can change and that's remembered
+- **Copy** button on code blocks
+- **Reloads automatically** when another program changes the file (asks first if you have unsaved edits)
+- Plain-text edit mode; line endings and encoding are kept exactly as they were
+- **Recent files** on the start screen; window size and position are remembered
+- Light and dark theme follow the system; English or Turkish follows the system language
+
 ## Download
 
 Get the latest version from the [Releases page](https://github.com/sbugrayy/md-editor/releases).
@@ -55,6 +68,9 @@ md-editor is free and open source and is not code-signed, so your system will wa
 | Save | `Ctrl+S` | `Cmd+S` |
 | Open a file | `Ctrl+O` | `Cmd+O` |
 | Close window | `Ctrl+W` | `Cmd+W` |
+| Find in document | `Ctrl+F` | `Cmd+F` |
+| Show/hide the outline | `Ctrl+B` | `Cmd+B` |
+| Bigger / smaller / normal text | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | `Cmd+=` / `Cmd+-` / `Cmd+0` |
 
 ## Build from source
 

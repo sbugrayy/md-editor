@@ -34,3 +34,18 @@ Use a test folder containing:
 | 22 | Windows: open a `.md` file from a network share (`\\server\share\…`) with a relative image | Image shows; links to other `.md` files open |
 | 23 | Terminal: `cd` into the test folder and run `md-editor notes.md` | Opens with images showing |
 | 24 | A document with `<form action="https://example.com"><button>Go</button></form>` | No form or button is shown; the window never navigates away |
+| 25 | Open a long document; scroll | Outline on the left highlights the section being read; clicking a heading jumps to it |
+| 26 | `Ctrl/Cmd+B`, restart the app | Outline hidden and still hidden after restart; `Ctrl/Cmd+B` shows it again |
+| 27 | Edit mode, click a heading in the outline | Caret moves to that heading's line |
+| 28 | Narrow the window below ~720 px | Outline closes; ☰ opens it over the text and it closes after a pick |
+| 29 | `Ctrl/Cmd+F`, search `istanbul` in a document with `İstanbul` and `ISTANBUL` | Both found; counter shows `1 / 2`; Enter / Shift+Enter cycle; Esc closes and removes highlights |
+| 30 | `Ctrl/Cmd+=` twice, then restart | Text bigger, still bigger after restart; `Ctrl/Cmd+0` resets |
+| 31 | Move/resize the window, close, reopen a file | Opens at the same place and size; a second window opens 30 px lower-right |
+| 32 | Close on a second monitor, unplug it, reopen | Window appears centred on the main screen |
+| 33 | Change the open file in another editor (no unsaved edits) | Document updates within ~2 s, reading position kept |
+| 34 | Same, but with unsaved edits | Asks "Load disk version / Keep my version"; Keep leaves your text; a later save writes yours |
+| 35 | Hover a code block, click Copy | Code is on the clipboard; button shows "Copied" briefly |
+| 36 | Open a few files, then start the app without a file | Start screen lists them, newest first; a deleted one is removed with a message when clicked |
+| 37 | Set the system language to Turkish | Buttons, messages and dialogs are Turkish ("Düzenle", "Kaydet / Kaydetme / İptal") |
+| 38 | Switch system light/dark with a diagram open | Diagram redraws in the new theme |
+| 39 | Edit one line of a file that mixes CRLF and LF, save, `git diff` | Only that line changed |

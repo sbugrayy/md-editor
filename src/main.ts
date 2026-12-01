@@ -172,6 +172,11 @@ function startApp(platform: Platform): void {
 
   function updateActiveHeading(): void {
     if (outlineNav.hidden || Date.now() < spyPausedUntil) return;
+    const scroller = mode === 'read' ? viewer : editor;
+    if (scroller.scrollTop < 1) {
+      setActive(outlineList, headings.length ? 0 : -1); // at the very top the first heading is current
+      return;
+    }
     if (mode === 'read') {
       const base = viewer.getBoundingClientRect().top;
       const tops = [...article.querySelectorAll('h1, h2, h3')].map((el) => el.getBoundingClientRect().top - base);

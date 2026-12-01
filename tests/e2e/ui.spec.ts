@@ -103,6 +103,10 @@ test('reload keys, context menu and unload are blocked while edits are unsaved',
 });
 
 test.describe('outline', () => {
+  test('at the top of the page the first heading is active', async ({ page }) => {
+    await expect(page.locator('#outline li.active')).toHaveText('md-editor sample');
+  });
+
   test('outline lists headings and jumps to one', async ({ page }) => {
     const outline = page.locator('#outline');
     await expect(outline).toBeVisible();
