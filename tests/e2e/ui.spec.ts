@@ -241,3 +241,79 @@ test.describe('external changes', () => {
     await expect(page.locator('#editor')).toHaveValue(/xy$/);
   });
 });
+
+test.describe('review fixes', () => {
+  const setMock = (page: Page, key: string, value: unknown) =>
+    page.evaluate(([k, v]) => ((window as any).__mock[k as string] = v), [key, value] as const);
+
+  test('typing while an outside change is being read is not lost', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await setMock(page, 'readDelayMs', 1500);
+    await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Theirs\n'));
+    await page.waitForTimeout(2300); // the 2 s poll has started reading
+    await page.locator('#editor').press(`${mod}+End`);
+    await page.locator('#editor').pressSequentially('MINE');
+    await page.waitForTimeout(1500);
+    await expect(page.locator('#editor')).toHaveValue(/MINE$/);
+    expect(await mock<string[]>(page, 'reloadAsked')).toEqual(['README.md']);
+  });
+
+  test('a change made while the file is being opened is noticed', async ({ page }) => {
+    await page.goto('/?welcome');
+    await setMock(page, 'readDelayMs', 600);
+    await page.locator('#recent button', { hasText: 'README.md' }).click();
+    await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Newer\n'));
+    await expect(page.locator('.markdown-body h1')).toHaveText('Newer', { timeout: 5000 });
+  });
+
+  test('find in edit mode stays correct after typing and shows the match', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await page.keyboard.press(`${mod}+f`);
+    await page.locator('#find-input').fill('Markdown');
+    await expect(page.locator('#find-count')).toHaveText(/^1 \//);
+    await expect(page.locator('.edit-hit')).toHaveCount(1);
+    await page.locator('#editor').press(`${mod}+Home`);
+    await page.locator('#editor').pressSequentially('xyz ');
+    await page.locator('#find-input').press('Enter');
+    const selected = await page.locator('#editor').evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd));
+    expect(selected.toLowerCase()).toBe('markdown');
+  });
+
+  test('outline click in edit mode reaches headings below long wrapped paragraphs', async ({ page }) => {
+    await page.goto('/?file=/sample/long.md');
+    await expect(page.locator('.markdown-body h2').first()).toHaveText('Section 1');
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.locator('#outline').getByRole('button', { name: 'Section 10' }).click();
+    const top = await page.locator('#editor').evaluate((t: HTMLTextAreaElement) => t.scrollTop);
+    expect(top).toBeGreaterThan(2500);
+    await expect(page.locator('#outline li.active')).toHaveText('Section 10');
+  });
+
+  test('selecting across a code block does not copy the Copy label', async ({ page }) => {
+    const text = await page.evaluate(() => {
+      const sel = getSelection()!;
+      sel.selectAllChildren(document.querySelector('.markdown-body')!);
+      return sel.toString();
+    });
+    expect(text).toContain('export function greet');
+    expect(text).not.toMatch(/\nCopy\n/);
+  });
+
+  test('Ctrl+B on the welcome screen does nothing', async ({ page }) => {
+    await page.goto('/?welcome');
+    await page.keyboard.press(`${mod}+b`);
+    await page.locator('#recent button', { hasText: 'README.md' }).click();
+    await expect(page.locator('#outline')).toBeVisible();
+  });
+
+  test("one window's settings do not drop files another window opened", async ({ page, context }) => {
+    const other = await context.newPage();
+    await other.goto('/?file=/sample/edge.md');
+    await expect(other.locator('.markdown-body h1')).toHaveText('Edge cases');
+    await page.keyboard.press(`${mod}+=`);
+    const recent = await page.evaluate(() => JSON.parse(localStorage.getItem('md-editor.prefs')!).recent);
+    expect(recent).toContain('/sample/edge.md');
+    expect(recent).toContain('/sample/README.md');
+  });
+});

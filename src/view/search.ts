@@ -1,6 +1,6 @@
 /** Find in document: case- and Turkish-I-insensitive literal matching, and <mark> highlighting. */
 
-const SKIP = '.mermaid-diagram, .mermaid-error, .katex, svg, button, mark.search-hit';
+const SKIP = 'pre.mermaid, .mermaid-diagram, .mermaid-error, .katex, svg, button, mark.search-hit';
 
 /** Case-folds text to a string of the same length (so offsets line up). All of İ I ı i match. */
 export function fold(text: string): string {

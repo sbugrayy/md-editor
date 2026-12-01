@@ -205,6 +205,7 @@ mark.search-hit.current { background: #ff9632; color: #000; }
 /* ---- Copy buttons, recent files --------------------------------------- */
 .markdown-body pre { position: relative; }
 .copy-code {
+  user-select: none;
   position: absolute;
   top: 8px;
   right: 8px;
@@ -241,3 +242,8 @@ mark.search-hit.current { background: #ff9632; color: #000; }
 .recent button:hover { background: var(--surface); }
 .recent .name { font-size: 14px; color: var(--accent); }
 .recent .dir { overflow: hidden; font-size: 12px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+
+/* Find match in edit mode (the textarea doesn't draw its selection while the find box has focus). */
+.edit-hits { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+body.outline-open .edit-hits { left: var(--outline-w); }
+.edit-hit { position: absolute; background: rgba(255, 150, 50, 0.45); border-radius: 2px; }

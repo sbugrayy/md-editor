@@ -7,6 +7,7 @@ import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markd
 import { renderMarkdown } from './markdown/render';
 import type { Platform } from './platform/types';
 import { applyLocale, strings } from './strings';
+import { caretTop, textBoxes } from './view/caret';
 import { addCopyButtons, copyText } from './view/codecopy';
 import { rewriteLocalImages } from './view/images';
 import { classifyLink, findAnchor } from './view/links';
@@ -61,14 +62,18 @@ function startApp(platform: Platform): void {
   const findCount = $('#find-count');
 
   const prefs: Prefs = loadPrefs(storage());
-  const persist = () => savePrefs(storage(), prefs);
+  /** Saves only the fields that changed, on top of what other windows may have saved since. */
+  function persist(patch: Partial<Prefs>): void {
+    Object.assign(prefs, patch);
+    savePrefs(storage(), { ...loadPrefs(storage()), ...patch });
+  }
 
   function applyZoom(): void {
     document.documentElement.style.setProperty('--doc-zoom', String(prefs.zoom / 100));
   }
   function zoom(dir: 1 | -1 | 0): void {
-    prefs.zoom = stepZoom(prefs.zoom, dir);
-    persist();
+    persist({ zoom: stepZoom(prefs.zoom, dir) });
+    editTops = null;
     applyZoom();
     scheduleSpy();
   }
@@ -81,8 +86,7 @@ function startApp(platform: Platform): void {
   async function openRecent(path: string): Promise<void> {
     if (doc?.path === path || !(await confirmLeave())) return;
     if (!(await loadPath(path, true))) {
-      prefs.recent = removeRecent(prefs.recent, path);
-      persist();
+      persist({ recent: removeRecent(loadPrefs(storage()).recent, path) });
       showRecent();
     }
   }
@@ -133,24 +137,26 @@ function startApp(platform: Platform): void {
   }
 
   function toggleOutline(): void {
+    if (!doc) return;
     if (isNarrow()) overlayOpen = !overlayOpen;
-    else {
-      prefs.outlineOpen = !prefs.outlineOpen;
-      persist();
-    }
+    else persist({ outlineOpen: !prefs.outlineOpen });
     updateOutlineVisibility();
     updateActiveHeading();
   }
 
   function setHeadings(list: Heading[]): void {
     headings = list;
+    editTops = null;
     renderOutline(outlineList, headings, selectHeading);
     updateOutlineVisibility();
     updateActiveHeading();
   }
 
-  function editorLineHeight(): number {
-    return parseFloat(getComputedStyle(editor).lineHeight) || 22;
+  /** Content-space tops of the outline headings in the editor (cached; wrapped lines count). */
+  let editTops: number[] | null = null;
+  function headingTopsInEditor(): number[] {
+    if (!editTops) editTops = headings.map((h) => caretTop(editor, lineToOffset(editor.value, h.line ?? 0)));
+    return editTops;
   }
 
   function selectHeading(h: Heading, index: number): void {
@@ -162,7 +168,7 @@ function startApp(platform: Platform): void {
       const offset = lineToOffset(editor.value, h.line);
       editor.focus();
       editor.setSelectionRange(offset, offset);
-      editor.scrollTop = Math.max(0, h.line * editorLineHeight() - 24);
+      editor.scrollTop = Math.max(0, (headingTopsInEditor()[index] ?? 0) - 24);
     }
     if (isNarrow()) {
       overlayOpen = false;
@@ -182,8 +188,7 @@ function startApp(platform: Platform): void {
       const tops = [...article.querySelectorAll('h1, h2, h3')].map((el) => el.getBoundingClientRect().top - base);
       setActive(outlineList, activeIndex(tops, viewer.clientHeight * 0.3));
     } else {
-      const lh = editorLineHeight();
-      const tops = headings.map((h) => (h.line ?? 0) * lh - editor.scrollTop);
+      const tops = headingTopsInEditor().map((t) => t - editor.scrollTop);
       setActive(outlineList, activeIndex(tops, editor.clientHeight * 0.3));
     }
   }
@@ -199,6 +204,7 @@ function startApp(platform: Platform): void {
   viewer.addEventListener('scroll', scheduleSpy);
   editor.addEventListener('scroll', scheduleSpy);
   window.addEventListener('resize', () => {
+    editTops = null;
     updateOutlineVisibility();
     scheduleSpy();
   });
@@ -232,11 +238,45 @@ function startApp(platform: Platform): void {
     } else {
       const start = textHits[current];
       editor.setSelectionRange(start, start + findInput.value.length);
-      if (scroll) {
-        const line = editor.value.slice(0, start).split('\n').length - 1;
-        editor.scrollTop = Math.max(0, line * editorLineHeight() - editor.clientHeight / 2);
-      }
+      if (scroll) editor.scrollTop = Math.max(0, caretTop(editor, start) - editor.clientHeight / 2);
+      drawEditHit();
     }
+  }
+
+  /** The editor's selection isn't drawn while the find box has focus, so draw the match ourselves. */
+  const editHits = $('#edit-hits');
+  function drawEditHit(): void {
+    const show = mode === 'edit' && !findbar.hidden && textHits.length > 0;
+    if (!show) {
+      editHits.replaceChildren();
+      return;
+    }
+    const start = textHits[current];
+    const boxes = textBoxes(editor, start, start + findInput.value.length);
+    editHits.replaceChildren(
+      ...boxes.map((b) => {
+        const el = document.createElement('div');
+        el.className = 'edit-hit';
+        Object.assign(el.style, {
+          top: `${b.top - editor.scrollTop}px`,
+          left: `${b.left - editor.scrollLeft}px`,
+          width: `${b.width}px`,
+          height: `${b.height}px`,
+        });
+        return el;
+      }),
+    );
+  }
+  editor.addEventListener('scroll', () => drawEditHit());
+
+  /** Recount matches after the text changed, without moving the caret. */
+  function refreshEditHits(): void {
+    if (findbar.hidden || mode !== 'edit') return;
+    textHits = findAll(editor.value, findInput.value);
+    current = Math.min(current, Math.max(0, textHits.length - 1));
+    const n = textHits.length;
+    findCount.textContent = !findInput.value ? '' : n === 0 ? strings.noMatches : `${current + 1} / ${n}`;
+    drawEditHit();
   }
 
   function runSearch(scroll = true): void {
@@ -244,6 +284,7 @@ function startApp(platform: Platform): void {
     marks = [];
     textHits = [];
     current = 0;
+    drawEditHit();
     if (findbar.hidden) return;
     const q = findInput.value;
     if (mode === 'read') marks = highlight(article, q);
@@ -273,6 +314,8 @@ function startApp(platform: Platform): void {
     findbar.hidden = true;
     clearHighlight(article);
     marks = [];
+    textHits = [];
+    drawEditHit();
     if (mode === 'edit') editor.focus();
   }
 
@@ -326,14 +369,30 @@ function startApp(platform: Platform): void {
   let saving = false;
   let asking = false;
 
-  async function reloadFromDisk(): Promise<void> {
+  async function askReload(): Promise<boolean> {
+    if (!doc || asking) return false;
+    asking = true;
+    try {
+      return (await platform.confirmReload(doc.fileName ?? strings.appName)) === 'reload';
+    } finally {
+      asking = false;
+    }
+  }
+
+  /** `confirmed`: the user already agreed to drop their edits. */
+  async function reloadFromDisk(confirmed: boolean): Promise<void> {
     if (!doc?.path) return;
+    const current = doc;
+    const before = current.body;
     let raw: string;
     try {
-      raw = await platform.readDocument(doc.path);
+      raw = await platform.readDocument(current.path!);
     } catch {
       return; // gone or unreadable: keep what is on screen
     }
+    if (doc !== current) return; // another file was opened meanwhile
+    // Typed while we were reading? Then those edits must not vanish silently.
+    if (!confirmed && current.body !== before && !(await askReload())) return;
     if (mode === 'read') {
       const ratio = scrollRatio(viewer);
       doc.load(doc.path, raw);
@@ -352,12 +411,9 @@ function startApp(platform: Platform): void {
 
   async function onOutsideChange(): Promise<void> {
     if (!doc?.path || saving || asking) return;
-    if (doc.dirty) {
-      asking = true;
-      const answer = await platform.confirmReload(doc.fileName ?? strings.appName).finally(() => (asking = false));
-      if (answer !== 'reload') return;
-    }
-    await reloadFromDisk();
+    const confirmed = doc.dirty;
+    if (confirmed && !(await askReload())) return;
+    await reloadFromDisk(confirmed);
   }
 
   const watcher = new FileWatcher(
@@ -366,14 +422,11 @@ function startApp(platform: Platform): void {
   );
   watcher.start(2000);
 
-  async function watchCurrent(): Promise<void> {
-    const path = doc?.path ?? null;
-    watcher.watch(path, path ? await platform.documentStamp(path).catch(() => null) : null);
-  }
-
   /** Opens `path` in this window; resolves false if it could not be read. */
   async function loadPath(path: string, fromRecent = false): Promise<boolean> {
     if (doc?.path === path) return true;
+    // Stamp first: a change made while we read is then noticed by the next check.
+    const stamp = await platform.documentStamp(path).catch(() => null);
     let raw: string;
     try {
       raw = await platform.readDocument(path);
@@ -381,14 +434,13 @@ function startApp(platform: Platform): void {
       await platform.showError((fromRecent ? strings.fileMissing + path + '\n\n' : strings.openFailed) + errorText(e));
       return false;
     }
-    prefs.recent = addRecent(loadPrefs(storage()).recent, path);
-    persist();
+    persist({ recent: addRecent(loadPrefs(storage()).recent, path) });
     doc = new DocState(path, raw);
     mode = 'read';
     showMode();
     viewer.scrollTop = 0;
     updateTitle();
-    await watchCurrent();
+    watcher.watch(path, stamp);
     await platform.documentLoaded();
     await render();
     return true;
@@ -446,6 +498,7 @@ function startApp(platform: Platform): void {
       const ratio = scrollRatio(editor);
       mode = 'read';
       showMode();
+      drawEditHit();
       await render();
       applyRatio(viewer, ratio);
     }
@@ -462,7 +515,9 @@ function startApp(platform: Platform): void {
   editor.addEventListener('input', () => {
     doc?.setBody(editor.value);
     updateTitle();
+    editTops = null;
     refreshSourceHeadings();
+    refreshEditHits();
   });
 
   window.addEventListener('keydown', (e) => {

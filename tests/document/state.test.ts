@@ -50,3 +50,16 @@ describe('DocState', () => {
     expect(s.dirty).toBe(false);
   });
 });
+
+describe('review fixes: state', () => {
+  it('a second save keeps endings of lines untouched by either edit', async () => {
+    const s = new DocState('/m.md', 'a\r\nb\nc\r\nd\ne\r\n');
+    const write = vi.fn().mockResolvedValue(undefined);
+    s.setBody('A\nb\nc\nd\ne\n');
+    await s.save(write);
+    expect(write).toHaveBeenLastCalledWith('/m.md', 'A\r\nb\nc\r\nd\ne\r\n');
+    s.setBody('A\nb\nc\nd\nE\n');
+    await s.save(write);
+    expect(write).toHaveBeenLastCalledWith('/m.md', 'A\r\nb\nc\r\nd\nE\r\n');
+  });
+});

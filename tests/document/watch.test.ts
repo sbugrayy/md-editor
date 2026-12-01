@@ -64,3 +64,29 @@ describe('FileWatcher', () => {
     vi.useRealTimers();
   });
 });
+
+describe('review fixes: watcher', () => {
+  it('drops a check that started before acknowledge', async () => {
+    let release!: (s: Stamp) => void;
+    const onChange = vi.fn();
+    const w = new FileWatcher(() => new Promise<Stamp>((r) => (release = r)), onChange);
+    w.watch('/a.md', { modified: 1, size: 1 });
+    const pending = w.check();
+    w.acknowledge({ modified: 2, size: 2 }); // our own save finished meanwhile
+    release({ modified: 2, size: 2 }); // ...but suppose the stale call returns something else:
+    await pending;
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('drops a stale result that differs from the acknowledged stamp', async () => {
+    let release!: (s: Stamp) => void;
+    const onChange = vi.fn();
+    const w = new FileWatcher(() => new Promise<Stamp>((r) => (release = r)), onChange);
+    w.watch('/a.md', { modified: 1, size: 1 });
+    const pending = w.check();
+    w.acknowledge({ modified: 3, size: 3 });
+    release({ modified: 2, size: 2 }); // stamp read mid-save
+    await pending;
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

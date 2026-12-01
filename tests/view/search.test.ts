@@ -42,3 +42,12 @@ describe('search', () => {
     expect(root.querySelector('p')!.childNodes).toHaveLength(1);
   });
 });
+
+describe('review fixes: search', () => {
+  it('does not mark diagram source waiting to be rendered', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<pre class="mermaid">graph LR; Double-click --> app</pre><p>Double-click here</p>';
+    expect(highlight(root, 'double-click')).toHaveLength(1);
+    expect(root.querySelector('pre.mermaid mark')).toBeNull();
+  });
+});

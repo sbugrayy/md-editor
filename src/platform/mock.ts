@@ -73,7 +73,13 @@ ${'Filler paragraph.\n\n'.repeat(60)}
 The end.
 `;
 
+const LONG = Array.from(
+  { length: 12 },
+  (_, i) => `## Section ${i + 1}\n\n${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(18)}\n`,
+).join('\n');
+
 interface MockState {
+  readDelayMs: number;
   errors: string[];
   reloadAsked: string[];
   reloadAnswer: 'reload' | 'keep';
@@ -84,10 +90,11 @@ interface MockState {
 }
 
 export function createMockPlatform(): Platform {
-  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE };
+  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE, '/sample/long.md': LONG };
   const stamps: Record<string, { modified: number; size: number }> = {};
   for (const [p, c] of Object.entries(files)) stamps[p] = { modified: 1, size: c.length };
   const state: MockState = {
+    readDelayMs: 0,
     errors: [],
     reloadAsked: [],
     reloadAnswer: 'keep',
@@ -107,7 +114,9 @@ export function createMockPlatform(): Platform {
     },
     readDocument: async (path) => {
       if (!(path in files)) throw new Error(`No such file: ${path}`);
-      return files[path];
+      const contents = files[path];
+      if (state.readDelayMs) await new Promise((r) => setTimeout(r, state.readDelayMs));
+      return contents;
     },
     saveDocument: async (path, contents) => {
       files[path] = contents;

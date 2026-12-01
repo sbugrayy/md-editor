@@ -27,7 +27,7 @@ pub fn run() {
         .manage(AllowedWrites::default())
         .manage(PristineWindows::default())
         .manage(PendingPaths::default())
-        .manage(windows::LastGeometry::default())
+        .manage(windows::GeometryState::default())
         .register_uri_scheme_protocol("mdimg", |_ctx, request| {
             images::image_response(&images::decode_image_path(request.uri().path()))
         })
@@ -43,7 +43,7 @@ pub fn run() {
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => windows::remember_geometry(window),
             WindowEvent::Destroyed => {
                 windows::forget_window(window.app_handle(), window.label());
-                windows::persist_geometry(window.app_handle());
+                windows::persist_geometry(window.app_handle(), window.label());
             }
             _ => {}
         })

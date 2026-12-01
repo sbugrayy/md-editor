@@ -8,9 +8,9 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuild
 
 use crate::geometry::{self, Geometry, Rect};
 
-/// The geometry of the window that was last moved or resized (saved to disk when a window closes).
+/// Window geometry bookkeeping: per-window tracking, and the last geometry saved this session.
 #[derive(Default)]
-pub struct LastGeometry(pub Mutex<Option<Geometry>>);
+pub struct GeometryState(pub Mutex<(geometry::Tracker, Option<Geometry>)>);
 
 /// Labels of windows showing the welcome screen (no document yet).
 #[derive(Default)]
@@ -96,7 +96,7 @@ fn logical_rect(m: &tauri::Monitor) -> Rect {
 
 /// Saved geometry adjusted to the monitors that exist now and to the windows already open.
 fn initial_geometry<R: Runtime>(app: &AppHandle<R>) -> Option<Geometry> {
-    let saved = app.state::<LastGeometry>().0.lock().unwrap().or_else(|| {
+    let saved = app.state::<GeometryState>().0.lock().unwrap().1.or_else(|| {
         app.path().app_config_dir().ok().and_then(|dir| geometry::load(&dir))
     })?;
     let monitors: Vec<Rect> = app.available_monitors().ok()?.iter().map(logical_rect).collect();
@@ -126,14 +126,22 @@ pub fn remember_geometry<R: Runtime>(window: &Window<R>) {
     };
     let pos = pos.to_logical::<f64>(scale);
     let size = size.to_logical::<f64>(scale);
-    *window.app_handle().state::<LastGeometry>().0.lock().unwrap() =
-        Some(Geometry { x: pos.x, y: pos.y, width: size.width, height: size.height });
+    let g = Geometry { x: pos.x, y: pos.y, width: size.width, height: size.height };
+    window.app_handle().state::<GeometryState>().0.lock().unwrap().0.observe(window.label(), g);
 }
 
-/// Writes the last remembered geometry to the app's config folder.
-pub fn persist_geometry<R: Runtime>(app: &AppHandle<R>) {
-    let last = *app.state::<LastGeometry>().0.lock().unwrap();
-    if let (Some(g), Ok(dir)) = (last, app.path().app_config_dir()) {
+/// Saves the closing window's geometry, if the user moved or resized it.
+pub fn persist_geometry<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    let closed = {
+        let state = app.state::<GeometryState>();
+        let mut guard = state.0.lock().unwrap();
+        let closed = guard.0.closed(label);
+        if closed.is_some() {
+            guard.1 = closed;
+        }
+        closed
+    };
+    if let (Some(g), Ok(dir)) = (closed, app.path().app_config_dir()) {
         geometry::save(&dir, &g);
     }
 }

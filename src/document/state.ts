@@ -47,7 +47,10 @@ export class DocState {
   async save(write: WriteFn): Promise<void> {
     if (this._path === null) throw new Error('Document has no file path');
     const body = this._body;
-    await write(this._path, serializeDocument(body, this._meta));
+    const contents = serializeDocument(body, this._meta);
+    await write(this._path, contents);
     this._saved = body;
+    // What is on disk now is the new "original" for keeping line endings on the next save.
+    this._meta = parseDocument(contents).meta;
   }
 }

@@ -41,8 +41,9 @@ pub struct Stamp {
     size: u64,
 }
 
+/// Async so a slow or unreachable network drive never blocks the UI thread.
 #[tauri::command]
-pub fn document_stamp(path: String) -> Option<Stamp> {
+pub async fn document_stamp(path: String) -> Option<Stamp> {
     stamp(Path::new(&path)).map(|(modified, size)| Stamp { modified, size })
 }
 
