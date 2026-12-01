@@ -4,7 +4,7 @@ import { DocState } from './document/state';
 import { renderMermaidBlocks } from './markdown/mermaid';
 import { renderMarkdown } from './markdown/render';
 import type { Platform } from './platform/types';
-import { strings } from './strings';
+import { applyLocale, strings } from './strings';
 import { rewriteLocalImages } from './view/images';
 import { classifyLink, findAnchor } from './view/links';
 import { isReloadKey, matchShortcut } from './view/shortcuts';
@@ -22,6 +22,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isMarkdownPath = (p: string) => /\.(md|markdown)$/i.test(p);
 
 function startApp(platform: Platform): void {
+  applyLocale(navigator.language, platform.isMac);
   const toggleBtn = $<HTMLButtonElement>('#toggle');
   const welcome = $('#welcome');
   const viewer = $('#viewer');

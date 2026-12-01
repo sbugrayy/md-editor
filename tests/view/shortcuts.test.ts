@@ -28,3 +28,19 @@ describe('isReloadKey', async () => {
   });
   it('plain r is not', () => expect(isReloadKey(key('r'))).toBe(false));
 });
+
+describe('reading shortcuts', () => {
+  it('Ctrl+F is find, Ctrl+B is outline', () => {
+    expect(matchShortcut(key('f', { ctrlKey: true }), false)).toBe('find');
+    expect(matchShortcut(key('B', { metaKey: true }), true)).toBe('outline');
+  });
+  it("Ctrl+= and Ctrl+Shift+= ('+') zoom in", () => {
+    expect(matchShortcut(key('=', { ctrlKey: true }), false)).toBe('zoomIn');
+    expect(matchShortcut(key('+', { ctrlKey: true, shiftKey: true }), false)).toBe('zoomIn');
+  });
+  it('Ctrl+- zooms out, Ctrl+0 resets', () => {
+    expect(matchShortcut(key('-', { ctrlKey: true }), false)).toBe('zoomOut');
+    expect(matchShortcut(key('0', { ctrlKey: true }), false)).toBe('zoomReset');
+  });
+  it('Ctrl+Shift+F is null', () => expect(matchShortcut(key('f', { ctrlKey: true, shiftKey: true }), false)).toBeNull());
+});
