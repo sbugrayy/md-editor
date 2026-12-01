@@ -1,5 +1,6 @@
 mod commands;
 mod files;
+mod geometry;
 mod images;
 mod launch;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -26,6 +27,7 @@ pub fn run() {
         .manage(AllowedWrites::default())
         .manage(PristineWindows::default())
         .manage(PendingPaths::default())
+        .manage(windows::GeometryState::default())
         .register_uri_scheme_protocol("mdimg", |_ctx, request| {
             images::image_response(&images::decode_image_path(request.uri().path()))
         })
@@ -35,11 +37,15 @@ pub fn run() {
             commands::open_document_window,
             commands::document_loaded,
             commands::take_pending_path,
+            commands::document_stamp,
         ])
-        .on_window_event(|window, event| {
-            if let WindowEvent::Destroyed = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => windows::remember_geometry(window),
+            WindowEvent::Destroyed => {
                 windows::forget_window(window.app_handle(), window.label());
+                windows::persist_geometry(window.app_handle(), window.label());
             }
+            _ => {}
         })
         .setup(|app| {
             let handle = app.handle();

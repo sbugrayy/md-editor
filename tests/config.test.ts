@@ -12,3 +12,9 @@ it("CSP forbids form submissions", () => {
   const conf = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
   expect(conf.app.security.csp).toContain("form-action 'none'");
 });
+
+it('macOS bundle declares Turkish so the web view reports the system language', () => {
+  const plist = readFileSync('src-tauri/Info.plist', 'utf8');
+  expect(plist).toContain('<key>CFBundleLocalizations</key>');
+  expect(plist).toContain('<string>tr</string>');
+});

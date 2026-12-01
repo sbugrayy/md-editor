@@ -44,6 +44,23 @@ export async function renderMermaidBlocks(root: ParentNode, render: MermaidRende
       detail.textContent = e instanceof Error ? e.message : String(e);
       holder.replaceChildren(title, detail);
     }
+    holder.dataset.mermaidSource = code;
     block.replaceWith(holder);
   }
+}
+
+/** Makes the next default render pick up the current light/dark scheme. */
+export function resetMermaidTheme(): void {
+  initialized = false;
+}
+
+/** Draws every already-rendered diagram again (e.g. after the system theme changed). */
+export async function rerenderMermaid(root: ParentNode, render: MermaidRender = defaultRender): Promise<void> {
+  root.querySelectorAll<HTMLElement>('[data-mermaid-source]').forEach((holder) => {
+    const pre = holder.ownerDocument.createElement('pre');
+    pre.className = 'mermaid';
+    pre.textContent = holder.dataset.mermaidSource ?? '';
+    holder.replaceWith(pre);
+  });
+  await renderMermaidBlocks(root, render);
 }

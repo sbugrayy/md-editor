@@ -73,26 +73,54 @@ ${'Filler paragraph.\n\n'.repeat(60)}
 The end.
 `;
 
+const LONG = Array.from(
+  { length: 12 },
+  (_, i) => `## Section ${i + 1}\n\n${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(18)}\n`,
+).join('\n');
+
 interface MockState {
+  readDelayMs: number;
   errors: string[];
+  reloadAsked: string[];
+  reloadAnswer: 'reload' | 'keep';
+  writeExternally: (path: string, contents: string) => void;
   saved: { path: string; contents: string }[];
   openedUrls: string[];
   openedWindows: string[];
 }
 
 export function createMockPlatform(): Platform {
-  const state: MockState = { errors: [], saved: [], openedUrls: [], openedWindows: [] };
+  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE, '/sample/long.md': LONG };
+  const stamps: Record<string, { modified: number; size: number }> = {};
+  for (const [p, c] of Object.entries(files)) stamps[p] = { modified: 1, size: c.length };
+  const state: MockState = {
+    readDelayMs: 0,
+    errors: [],
+    reloadAsked: [],
+    reloadAnswer: 'keep',
+    writeExternally: (path, contents) => {
+      files[path] = contents;
+      stamps[path] = { modified: Date.now(), size: contents.length };
+    },
+    saved: [], openedUrls: [], openedWindows: [] };
   (window as unknown as { __mock: MockState }).__mock = state;
-  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE };
+  
   return {
     isMac: /Mac/i.test(navigator.userAgent),
-    initialPath: async () => new URLSearchParams(location.search).get('file') ?? '/sample/README.md',
+    initialPath: async () => {
+      const params = new URLSearchParams(location.search);
+      if (params.has('welcome')) return null;
+      return params.get('file') ?? '/sample/README.md';
+    },
     readDocument: async (path) => {
       if (!(path in files)) throw new Error(`No such file: ${path}`);
-      return files[path];
+      const contents = files[path];
+      if (state.readDelayMs) await new Promise((r) => setTimeout(r, state.readDelayMs));
+      return contents;
     },
     saveDocument: async (path, contents) => {
       files[path] = contents;
+      stamps[path] = { modified: Date.now(), size: contents.length };
       state.saved.push({ path, contents });
     },
     pickFile: async () => '/sample/README.md',
@@ -107,6 +135,12 @@ export function createMockPlatform(): Platform {
     imageUrl: () => PIC,
     confirmUnsaved: async () => 'discard',
     showError: async (msg) => void state.errors.push(msg),
+    documentStamp: async (path) => stamps[path] ?? null,
+    confirmReload: async (name) => {
+      state.reloadAsked.push(name);
+      return state.reloadAnswer;
+    },
+    onFocus: async () => {},
     onLoadFile: async () => {},
     onFileDrop: async () => {},
     onCloseRequested: async () => {},
