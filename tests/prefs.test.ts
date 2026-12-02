@@ -72,3 +72,16 @@ describe('update state in prefs', () => {
     expect(loadPrefs(s).update).toEqual(good);
   });
 });
+
+describe('outline width in prefs', () => {
+  it('outlineWidth defaults to 240 and rejects junk', () => {
+    const s = memory();
+    expect(loadPrefs(s).outlineWidth).toBe(240);
+    for (const bad of ['wide', -5, 99999, null]) {
+      s.setItem('md-editor.prefs', JSON.stringify({ outlineWidth: bad }));
+      expect(loadPrefs(s).outlineWidth).toBe(240);
+    }
+    s.setItem('md-editor.prefs', JSON.stringify({ outlineWidth: 333 }));
+    expect(loadPrefs(s).outlineWidth).toBe(333);
+  });
+});

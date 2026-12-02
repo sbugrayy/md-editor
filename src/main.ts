@@ -14,6 +14,7 @@ import { rewriteLocalImages } from './view/images';
 import { classifyLink, findAnchor } from './view/links';
 import {
   activeIndex,
+  clampOutlineWidth,
   type Heading,
   headingsFromDom,
   headingsFromSource,
@@ -345,6 +346,42 @@ function startApp(platform: Platform): void {
   $('#find-prev').addEventListener('click', () => step(-1));
   $('#find-next').addEventListener('click', () => step(1));
   $('#find-close').addEventListener('click', closeFind);
+
+  // ---- Outline width ---------------------------------------------------------
+
+  const resizer = $('#outline-resizer');
+  function applyOutlineWidth(width: number): void {
+    document.documentElement.style.setProperty('--outline-w', `${clampOutlineWidth(width, window.innerWidth)}px`);
+    editTops = null;
+  }
+  applyOutlineWidth(prefs.outlineWidth);
+  resizer.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    resizer.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing');
+    const left = outlineNav.getBoundingClientRect().left;
+    let width = prefs.outlineWidth;
+    const move = (ev: PointerEvent) => {
+      width = clampOutlineWidth(ev.clientX - left, window.innerWidth);
+      applyOutlineWidth(width);
+    };
+    const up = () => {
+      resizer.removeEventListener('pointermove', move);
+      resizer.removeEventListener('pointerup', up);
+      resizer.removeEventListener('pointercancel', up);
+      document.body.classList.remove('resizing');
+      persist({ outlineWidth: width });
+      scheduleSpy();
+    };
+    resizer.addEventListener('pointermove', move);
+    resizer.addEventListener('pointerup', up);
+    resizer.addEventListener('pointercancel', up);
+  });
+  resizer.addEventListener('dblclick', () => {
+    persist({ outlineWidth: 240 });
+    applyOutlineWidth(240);
+  });
+  window.addEventListener('resize', () => applyOutlineWidth(prefs.outlineWidth));
 
   let sourceTimer = 0;
   function refreshSourceHeadings(): void {

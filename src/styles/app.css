@@ -138,7 +138,8 @@ body {
   width: 100%;
   padding: 4px 8px;
   overflow: hidden;
-  font: 13px/1.45 inherit;
+  font-size: calc(13px * var(--doc-zoom, 1));
+  line-height: 1.45;
   font-family: inherit;
   color: var(--muted);
   text-align: left;
@@ -151,7 +152,7 @@ body {
 }
 .outline li.lvl-1 button { font-weight: 600; color: var(--fg); }
 .outline li.lvl-2 button { padding-left: 20px; }
-.outline li.lvl-3 button { padding-left: 34px; font-size: 12.5px; }
+.outline li.lvl-3 button { padding-left: 34px; font-size: calc(12.5px * var(--doc-zoom, 1)); }
 .outline li button:hover { color: var(--fg); background: var(--border); }
 .outline li.active button { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
@@ -282,3 +283,18 @@ body.update-shown { --bar-h: 34px; }
 .toggle, .outline-toggle { top: calc(10px + var(--bar-h)); }
 .findbar { top: calc(44px + var(--bar-h)); }
 .editor { height: calc(100% - var(--bar-h)); }
+
+/* Drag handle between the outline and the document. */
+.outline-resizer {
+  display: none;
+  position: fixed;
+  top: var(--bar-h);
+  bottom: 0;
+  left: calc(var(--outline-w) - 3px);
+  width: 6px;
+  cursor: col-resize;
+  z-index: 16;
+}
+body.outline-open .outline-resizer, body.outline-overlay .outline-resizer { display: block; }
+.outline-resizer:hover, body.resizing .outline-resizer { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+body.resizing { cursor: col-resize; user-select: none; }

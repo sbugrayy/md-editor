@@ -357,3 +357,29 @@ test.describe('update notice', () => {
     await expect(page.locator('#update-bar')).toBeHidden();
   });
 });
+
+test.describe('outline size', () => {
+  const width = (page: Page) => page.locator('#outline').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+
+  test('dragging the divider resizes the outline and it is remembered', async ({ page }) => {
+    expect(await width(page)).toBe(240);
+    const box = (await page.locator('#outline-resizer').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 100, box.y + 200, { steps: 5 });
+    await page.mouse.up();
+    expect(Math.abs((await width(page)) - 340)).toBeLessThanOrEqual(3);
+    await page.reload();
+    await expect(page.locator('.markdown-body h1')).toBeVisible();
+    expect(Math.abs((await width(page)) - 340)).toBeLessThanOrEqual(3);
+    await page.locator('#outline-resizer').dblclick();
+    expect(await width(page)).toBe(240);
+  });
+
+  test('zoom also scales the outline', async ({ page }) => {
+    const size = () => page.locator('#outline li.lvl-2 button').first().evaluate((el) => getComputedStyle(el).fontSize);
+    expect(await size()).toBe('13px');
+    await page.keyboard.press(`${mod}+=`);
+    await expect.poll(size).toBe('14.3px');
+  });
+});

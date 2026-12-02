@@ -7,9 +7,10 @@ export interface Prefs {
   zoom: number;
   recent: string[];
   update: UpdateState;
+  outlineWidth: number;
 }
 
-export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [], update: DEFAULT_UPDATE_STATE };
+export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [], update: DEFAULT_UPDATE_STATE, outlineWidth: 240 };
 export const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
 const KEY = 'md-editor.prefs';
 const MAX_RECENT = 8;
@@ -30,6 +31,10 @@ export function loadPrefs(storage: Pick<Storage, 'getItem'> | null): Prefs {
       ? o.recent.filter((p): p is string => typeof p === 'string').slice(0, MAX_RECENT)
       : [],
     update: readUpdate(o.update),
+    outlineWidth:
+      typeof o.outlineWidth === 'number' && o.outlineWidth >= 160 && o.outlineWidth <= 1600
+        ? o.outlineWidth
+        : DEFAULT_PREFS.outlineWidth,
   };
 }
 
