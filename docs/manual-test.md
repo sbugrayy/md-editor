@@ -49,3 +49,9 @@ Use a test folder containing:
 | 37 | Set the system language to Turkish | Buttons, messages and dialogs are Turkish ("Düzenle", "Kaydet / Kaydetme / İptal") |
 | 38 | Switch system light/dark with a diagram open | Diagram redraws in the new theme |
 | 39 | Edit one line of a file that mixes CRLF and LF, save, `git diff` | Only that line changed |
+| 40 | Run an older version while a newer release is published | Bar at the top: "md-editor X.Y.Z is available"; Download opens the release page in the browser |
+| 41 | Click "Later", restart the same day | No bar until the next day |
+| 42 | Start with no internet | No bar, no delay, no error |
+| 43 | Drag the line between outline and document; restart; double-click the line | Width follows the mouse (160 px to half the window), is remembered, and resets to 240 px |
+| 44 | `Ctrl/Cmd+=` with the outline open | Outline text grows with the document text |
+| 45 | Scroll to the middle of a long document, `Ctrl/Cmd+E`, then `Ctrl/Cmd+E` again | Editor opens at the same section with the caret there; going back shows the same section |

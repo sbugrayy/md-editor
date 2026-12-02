@@ -18,3 +18,9 @@ it('macOS bundle declares Turkish so the web view reports the system language', 
   expect(plist).toContain('<key>CFBundleLocalizations</key>');
   expect(plist).toContain('<string>tr</string>');
 });
+
+it('CSP allows the GitHub API for the update check', () => {
+  const conf = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
+  const connect = conf.app.security.csp.split(';').find((d: string) => d.trim().startsWith('connect-src'));
+  expect(connect).toContain('https://api.github.com');
+});

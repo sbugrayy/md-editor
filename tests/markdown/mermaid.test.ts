@@ -61,3 +61,12 @@ describe('theme changes', () => {
     expect(el.querySelectorAll('.mermaid-diagram')).toHaveLength(1);
   });
 });
+
+describe('review fixes: mermaid source line', () => {
+  it('keeps the block source line on the rendered holder', async () => {
+    const el = root('<pre class="mermaid" data-source-line="7" data-source-end="10">graph TD; A</pre>');
+    await renderMermaidBlocks(el, vi.fn().mockResolvedValue('<svg></svg>'));
+    expect(el.querySelector('.mermaid-diagram')?.getAttribute('data-source-line')).toBe('7');
+    expect(el.querySelector('.mermaid-diagram')?.getAttribute('data-source-end')).toBe('10');
+  });
+});

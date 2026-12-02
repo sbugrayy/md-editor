@@ -7,9 +7,15 @@
     <title>md-editor</title>
   </head>
   <body>
+    <div id="update-bar" class="update-bar" role="status" hidden>
+      <span id="update-text"></span>
+      <button id="update-download" type="button"></button>
+      <button id="update-later" type="button"></button>
+    </div>
     <button id="toggle" class="toggle" type="button" hidden></button>
     <button id="outline-toggle" class="outline-toggle" type="button" hidden>☰</button>
     <nav id="outline" class="outline" hidden><ul></ul></nav>
+    <div id="outline-resizer" class="outline-resizer" role="separator" aria-orientation="vertical"></div>
     <div id="findbar" class="findbar" role="search" hidden>
       <input id="find-input" type="text" spellcheck="false" autocomplete="off" />
       <span id="find-count" class="find-count" aria-live="polite"></span>

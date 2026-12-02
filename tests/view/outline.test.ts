@@ -69,3 +69,13 @@ describe('outline', () => {
     expect(lineToOffset('ab', 5)).toBe(2);
   });
 });
+
+describe('clampOutlineWidth', async () => {
+  const { clampOutlineWidth } = await import('../../src/view/outline');
+  it('keeps the outline between 160 px and half the window', () => {
+    expect(clampOutlineWidth(100, 1000)).toBe(160);
+    expect(clampOutlineWidth(900, 1000)).toBe(500);
+    expect(clampOutlineWidth(300, 1000)).toBe(300);
+    expect(clampOutlineWidth(200, 300)).toBe(150);
+  });
+});

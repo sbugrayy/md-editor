@@ -112,3 +112,25 @@ describe('review fixes', () => {
     expect(html).toContain('id="user-content-images"');
   });
 });
+
+describe('source lines', () => {
+  it('tags blocks with their source line', async () => {
+    const d = dom(await renderMarkdown('# A\n\npara\n\n- x\n\n```js\nlet a\n```\n\n```mermaid\ngraph TD\n```\n'));
+    const lines = [...d.querySelectorAll('[data-source-line]')].map((e) => `${e.tagName}:${e.getAttribute('data-source-line')}`);
+    expect(lines).toEqual(['H1:0', 'P:2', 'UL:4', 'PRE:6', 'PRE:10']);
+  });
+
+  it('source lines account for front matter', async () => {
+    const d = dom(await renderMarkdown('---\na: 1\n---\n# H\n'));
+    expect(d.querySelector('pre.front-matter')?.getAttribute('data-source-line')).toBe('0');
+    expect(d.querySelector('h1')?.getAttribute('data-source-line')).toBe('3');
+  });
+});
+
+describe('review fixes: source ranges', () => {
+  it('tags blocks with where they end too', async () => {
+    const d = dom(await renderMarkdown('- a\n- b\n- c\n\npara\n'));
+    expect(d.querySelector('ul')?.getAttribute('data-source-end')).toBe('4'); // markdown-it includes the blank line after a list
+    expect(d.querySelector('p')?.getAttribute('data-source-end')).toBe('5');
+  });
+});

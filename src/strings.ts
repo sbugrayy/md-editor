@@ -32,6 +32,9 @@ export const en = {
     `"${name}" was changed by another program. Load the version on disk and lose your unsaved changes, or keep your version?`,
   reloadFromDisk: 'Load disk version',
   keepMine: 'Keep my version',
+  updateAvailable: (version: string) => `md-editor ${version} is available.`,
+  updateDownload: 'Download',
+  updateLater: 'Later',
 };
 
 export type Strings = typeof en;
@@ -68,6 +71,9 @@ export const tr: Strings = {
     `"${name}" başka bir program tarafından değiştirildi. Diskteki sürümü yükleyip kaydedilmemiş değişikliklerini kaybetmek mi, yoksa kendi sürümünü korumak mı istersin?`,
   reloadFromDisk: 'Diskteki sürümü yükle',
   keepMine: 'Benim sürümümü koru',
+  updateAvailable: (version: string) => `md-editor ${version} yayınlandı.`,
+  updateDownload: 'İndir',
+  updateLater: 'Daha sonra',
 };
 
 /** Live strings: English until applyLocale() runs. */

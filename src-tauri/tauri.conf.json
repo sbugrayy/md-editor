@@ -12,7 +12,7 @@
   "app": {
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http: mdimg: http://mdimg.localhost; font-src 'self' data:; connect-src ipc: http://ipc.localhost; form-action 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http: mdimg: http://mdimg.localhost; font-src 'self' data:; connect-src ipc: http://ipc.localhost https://api.github.com; form-action 'none'"
     }
   },
   "bundle": {

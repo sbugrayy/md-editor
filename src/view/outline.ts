@@ -93,3 +93,9 @@ export function lineToOffset(text: string, line: number): number {
   }
   return offset;
 }
+
+/** Outline width limits: at least 160 px, at most half the window. */
+export function clampOutlineWidth(width: number, windowWidth: number): number {
+  const max = Math.floor(windowWidth * 0.5);
+  return max < 160 ? max : Math.max(160, Math.min(width, max));
+}

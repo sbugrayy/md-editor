@@ -24,13 +24,31 @@ function createParser(): Md {
   md.use(taskLists, { enabled: false });
   md.use(anchor, { slugify: githubSlug, tabIndex: false });
 
+  // Tag top-level blocks with the source line they start on, so the reading view and the
+  // editor can show the same place when switching modes.
+  md.core.ruler.push('source_lines', (state) => {
+    const offset = (state.env as { lineOffset?: number }).lineOffset ?? 0;
+    for (const token of state.tokens) {
+      if (token.map && token.level === 0 && token.nesting !== -1) {
+        token.attrSet('data-source-line', String(token.map[0] + offset));
+        token.attrSet('data-source-end', String(token.map[1] + offset));
+      }
+    }
+  });
+
+  const lineAttr = (line: string | number | null, end: string | number | null) =>
+    (line === null ? '' : ` data-source-line="${line}"`) + (end === null ? '' : ` data-source-end="${end}"`);
   const defaultFence = md.renderer.rules.fence!;
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
     const token = tokens[idx];
+    const line = token.attrGet('data-source-line');
+    const end = token.attrGet('data-source-end');
     if (token.info.trim().split(/\s+/)[0] === 'mermaid') {
-      return `<pre class="mermaid">${md.utils.escapeHtml(token.content)}</pre>\n`;
+      return `<pre class="mermaid"${lineAttr(line, end)}>${md.utils.escapeHtml(token.content)}</pre>\n`;
     }
-    return defaultFence(tokens, idx, options, env, self);
+    // Highlighted fences come back as a finished <pre>, without the token's attributes.
+    const html = defaultFence(tokens, idx, options, env, self);
+    return html.startsWith('<pre>') ? `<pre${lineAttr(line, end)}>` + html.slice(5) : html;
   };
   return md;
 }
@@ -61,13 +79,15 @@ export function isMathLoaded(): boolean {
 export async function renderMarkdown(source: string): Promise<string> {
   let prefix = '';
   let body = source;
+  let lineOffset = 0;
   const fm = FRONT_MATTER.exec(source);
   if (fm) {
-    prefix = `<pre class="front-matter"><code>${plain.utils.escapeHtml(fm[1])}</code></pre>\n`;
+    lineOffset = fm[0].split('\n').length - 1;
+    prefix = `<pre class="front-matter" data-source-line="0" data-source-end="${lineOffset}"><code>${plain.utils.escapeHtml(fm[1])}</code></pre>\n`;
     body = source.slice(fm[0].length);
   }
   const md = HAS_MATH.test(body) ? await mathParser() : plain;
-  return DOMPurify.sanitize(prefix + md.render(body), {
+  return DOMPurify.sanitize(prefix + md.render(body, { lineOffset }), {
     USE_PROFILES: { html: true, svg: true, mathMl: true },
     ADD_ATTR: ['target'],
     // Forms could navigate the window away (and post field contents); task-list

@@ -1,9 +1,11 @@
+import { getVersion } from '@tauri-apps/api/app';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { message, open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { strings } from '../strings';
+import { LATEST_RELEASE_URL } from '../update';
 import type { Stamp } from '../document/watch';
 import type { Platform } from './types';
 
@@ -37,6 +39,15 @@ export function createTauriPlatform(): Platform {
       if (answer === strings.save || answer === 'Yes') return 'save';
       if (answer === strings.dontSave || answer === 'No') return 'discard';
       return 'cancel';
+    },
+    appVersion: () => getVersion(),
+    async fetchLatestRelease() {
+      const res = await fetch(LATEST_RELEASE_URL, {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+      return res.json();
     },
     documentStamp: (path) => invoke<Stamp | null>('document_stamp', { path }),
     async confirmReload(name) {

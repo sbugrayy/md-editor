@@ -317,3 +317,228 @@ test.describe('review fixes', () => {
     expect(recent).toContain('/sample/README.md');
   });
 });
+
+test.describe('update notice', () => {
+  const newer = {
+    tag_name: 'v9.9.9',
+    html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v9.9.9',
+    draft: false,
+    prerelease: false,
+  };
+  const withRelease = async (page: Page, release: unknown) => {
+    await page.addInitScript((r) => {
+      // Start each test from a clean state, once (a reload keeps what the test did).
+      if (!sessionStorage.getItem('prefs-cleared')) {
+        localStorage.removeItem('md-editor.prefs');
+        sessionStorage.setItem('prefs-cleared', '1');
+      }
+      localStorage.setItem('mock.latestRelease', JSON.stringify(r));
+    }, release);
+    await page.goto('/');
+    await expect(page.locator('.markdown-body h1')).toBeVisible();
+  };
+
+  test('shows the update bar for a newer release and opens its page', async ({ page }) => {
+    await withRelease(page, newer);
+    const bar = page.locator('#update-bar');
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText('9.9.9');
+    await page.locator('#update-download').click();
+    await expect(bar).toBeHidden();
+    expect(await mock<string[]>(page, 'openedUrls')).toEqual([newer.html_url]);
+  });
+
+  test('Later hides it and it stays hidden after reload', async ({ page }) => {
+    await withRelease(page, newer);
+    await page.locator('#update-later').click();
+    await expect(page.locator('#update-bar')).toBeHidden();
+    await page.reload();
+    await expect(page.locator('.markdown-body h1')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page.locator('#update-bar')).toBeHidden();
+  });
+
+  test('no bar when already up to date', async ({ page }) => {
+    await withRelease(page, { ...newer, tag_name: 'v0.2.0' });
+    await page.waitForTimeout(300);
+    await expect(page.locator('#update-bar')).toBeHidden();
+  });
+});
+
+test.describe('outline size', () => {
+  const width = (page: Page) => page.locator('#outline').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+
+  test('dragging the divider resizes the outline and it is remembered', async ({ page }) => {
+    expect(await width(page)).toBe(240);
+    const box = (await page.locator('#outline-resizer').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 100, box.y + 200, { steps: 5 });
+    await page.mouse.up();
+    expect(Math.abs((await width(page)) - 340)).toBeLessThanOrEqual(3);
+    await page.reload();
+    await expect(page.locator('.markdown-body h1')).toBeVisible();
+    expect(Math.abs((await width(page)) - 340)).toBeLessThanOrEqual(3);
+    await page.locator('#outline-resizer').dblclick();
+    expect(await width(page)).toBe(240);
+  });
+
+  test('zoom also scales the outline', async ({ page }) => {
+    const size = () => page.locator('#outline li.lvl-2 button').first().evaluate((el) => getComputedStyle(el).fontSize);
+    expect(await size()).toBe('13px');
+    await page.keyboard.press(`${mod}+=`);
+    await expect.poll(size).toBe('14.3px');
+  });
+});
+
+test.describe('edit position', () => {
+  const topLineText = (page: Page) =>
+    page.evaluate(() => {
+      const ed = document.querySelector<HTMLTextAreaElement>('#editor')!;
+      const line = (window as any).__mdTest.lineAtTop(ed) as number;
+      return ed.value.split('\n')[line];
+    });
+  const caretLineText = (page: Page) =>
+    page.locator('#editor').evaluate((ed: HTMLTextAreaElement) => {
+      const before = ed.value.slice(0, ed.selectionStart);
+      return ed.value.split('\n')[before.split('\n').length - 1];
+    });
+
+  const openLong = async (page: Page) => {
+    await page.goto('/?file=/sample/long.md');
+    await expect(page.locator('.markdown-body h2').first()).toHaveText('Section 1');
+  };
+
+  test('switching to edit keeps the section on screen', async ({ page }) => {
+    await openLong(page);
+    await page.locator('.markdown-body h2', { hasText: 'Section 6' }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    expect(await topLineText(page)).toBe('## Section 6');
+    expect(await caretLineText(page)).toBe('## Section 6');
+  });
+
+  test('top of document maps to top of editor', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    expect(await page.locator('#editor').evaluate((ed) => ed.scrollTop)).toBe(0);
+  });
+
+  test('switching back keeps the position', async ({ page }) => {
+    await openLong(page);
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.locator('#outline').getByRole('button', { name: 'Section 8' }).click();
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    const offset = await page.evaluate(() => {
+      const h = [...document.querySelectorAll('.markdown-body h2')].find((e) => e.textContent === 'Section 8')!;
+      return h.getBoundingClientRect().top - document.querySelector('#viewer')!.getBoundingClientRect().top;
+    });
+    expect(Math.abs(offset)).toBeLessThanOrEqual(40);
+  });
+});
+
+test.describe('review fixes: positions and update bar', () => {
+
+  test('reading at the bottom opens the editor at the bottom', async ({ page }) => {
+    await page.goto('/?file=/sample/list.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Doc');
+    await page.locator('#viewer').evaluate((v) => (v.scrollTop = v.scrollHeight));
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await expect.poll(() => page.locator('#editor').evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop)).toBeLessThanOrEqual(2);
+  });
+
+  test('editing at the bottom returns to the bottom of the reading view', async ({ page }) => {
+    await page.goto('/?file=/sample/list.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Doc');
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.locator('#editor').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await expect.poll(() => page.locator('#viewer').evaluate((v) => v.scrollHeight - v.clientHeight - v.scrollTop)).toBeLessThanOrEqual(2);
+  });
+
+  test('the middle of a long code block maps to the middle of the code', async ({ page }) => {
+    await page.goto('/?file=/sample/code.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Code');
+    await page.locator('#viewer').evaluate((v) => {
+      const pre = v.querySelector('pre')!;
+      v.scrollTop += pre.getBoundingClientRect().top - v.getBoundingClientRect().top + pre.getBoundingClientRect().height / 2;
+    });
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    const top = await page.evaluate(() => {
+      const ed = document.querySelector<HTMLTextAreaElement>('#editor')!;
+      return ed.value.split('\n')[(window as any).__mdTest.lineAtTop(ed)];
+    });
+    const n = Number(/^line(\d+)/.exec(top)?.[1] ?? -1);
+    expect(Math.abs(n - 150)).toBeLessThanOrEqual(25);
+  });
+
+  test('the top line is not hidden under the toolbar after switching', async ({ page }) => {
+    await page.goto('/?file=/sample/long.md');
+    await expect(page.locator('.markdown-body h2').first()).toHaveText('Section 1');
+    await page.locator('.markdown-body h2', { hasText: 'Section 6' }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    const gap = await page.evaluate(() => {
+      const ed = document.querySelector<HTMLTextAreaElement>('#editor')!;
+      const line = ed.value.split('\n').indexOf('## Section 6');
+      const offset = ed.value.split('\n').slice(0, line).join('\n').length + 1;
+      return (window as any).__mdTest.caretTop(ed, offset) - ed.scrollTop;
+    });
+    expect(gap).toBeGreaterThanOrEqual(16);
+  });
+
+  test('Download also hides the bar in new windows for a day', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('prefs-cleared')) {
+        localStorage.removeItem('md-editor.prefs');
+        sessionStorage.setItem('prefs-cleared', '1');
+      }
+      localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v9.9.9', draft: false, prerelease: false }));
+    });
+    await page.goto('/');
+    await page.locator('#update-download').click();
+    await page.reload();
+    await expect(page.locator('.markdown-body h1')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page.locator('#update-bar')).toBeHidden();
+  });
+
+  test('Later in one window hides the bar in the others', async ({ page, context }) => {
+    await context.addInitScript(() => {
+      if (!sessionStorage.getItem('prefs-cleared')) {
+        localStorage.removeItem('md-editor.prefs');
+        sessionStorage.setItem('prefs-cleared', '1');
+      }
+      localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v9.9.9', draft: false, prerelease: false }));
+    });
+    await page.goto('/');
+    await expect(page.locator('#update-bar')).toBeVisible();
+    const other = await context.newPage();
+    await other.goto('/');
+    await expect(other.locator('#update-bar')).toBeVisible();
+    await page.locator('#update-later').click();
+    await expect(other.locator('#update-bar')).toBeHidden();
+  });
+
+  test('the divider ignores right clicks and works with arrow keys', async ({ page }) => {
+    const width = () => page.locator('#outline').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const box = (await page.locator('#outline-resizer').boundingBox())!;
+    await page.mouse.move(box.x + 3, box.y + 200);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(box.x + 103, box.y + 200, { steps: 4 });
+    await page.mouse.up({ button: 'right' });
+    expect(await width()).toBe(240);
+    await page.locator('#outline-resizer').focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await width()).toBe(256);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    expect(await width()).toBe(224);
+  });
+});

@@ -7,12 +7,14 @@ import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markd
 import { renderMarkdown } from './markdown/render';
 import type { Platform } from './platform/types';
 import { applyLocale, strings } from './strings';
+import { needsCheck, parseLatestRelease, SNOOZE_MS, updateToShow } from './update';
 import { caretTop, textBoxes } from './view/caret';
 import { addCopyButtons, copyText } from './view/codecopy';
 import { rewriteLocalImages } from './view/images';
 import { classifyLink, findAnchor } from './view/links';
 import {
   activeIndex,
+  clampOutlineWidth,
   type Heading,
   headingsFromDom,
   headingsFromSource,
@@ -21,6 +23,7 @@ import {
   setActive,
 } from './view/outline';
 import { clearHighlight, findAll, highlight } from './view/search';
+import { elementForLine, lineAtTop, pixelOffsetForLine, topSourceLine } from './view/position';
 import { renderRecent } from './view/recent';
 import { isReloadKey, matchShortcut } from './view/shortcuts';
 
@@ -345,6 +348,52 @@ function startApp(platform: Platform): void {
   $('#find-next').addEventListener('click', () => step(1));
   $('#find-close').addEventListener('click', closeFind);
 
+  // ---- Outline width ---------------------------------------------------------
+
+  const resizer = $('#outline-resizer');
+  function applyOutlineWidth(width: number): void {
+    document.documentElement.style.setProperty('--outline-w', `${clampOutlineWidth(width, window.innerWidth)}px`);
+    editTops = null;
+  }
+  applyOutlineWidth(prefs.outlineWidth);
+  resizer.tabIndex = 0;
+  resizer.setAttribute('aria-label', strings.outline);
+  resizer.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const width = clampOutlineWidth(prefs.outlineWidth + (e.key === 'ArrowRight' ? 16 : -16), window.innerWidth);
+    persist({ outlineWidth: Math.max(160, width) });
+    applyOutlineWidth(width);
+  });
+  resizer.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return; // left button only
+    e.preventDefault();
+    resizer.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing');
+    const left = outlineNav.getBoundingClientRect().left;
+    let width = prefs.outlineWidth;
+    const move = (ev: PointerEvent) => {
+      width = clampOutlineWidth(ev.clientX - left, window.innerWidth);
+      applyOutlineWidth(width);
+    };
+    const up = () => {
+      resizer.removeEventListener('pointermove', move);
+      resizer.removeEventListener('pointerup', up);
+      resizer.removeEventListener('pointercancel', up);
+      document.body.classList.remove('resizing');
+      persist({ outlineWidth: Math.max(160, width) }); // narrow windows may clamp below the saved minimum
+      scheduleSpy();
+    };
+    resizer.addEventListener('pointermove', move);
+    resizer.addEventListener('pointerup', up);
+    resizer.addEventListener('pointercancel', up);
+  });
+  resizer.addEventListener('dblclick', () => {
+    persist({ outlineWidth: 240 });
+    applyOutlineWidth(240);
+  });
+  window.addEventListener('resize', () => applyOutlineWidth(prefs.outlineWidth));
+
   let sourceTimer = 0;
   function refreshSourceHeadings(): void {
     clearTimeout(sourceTimer);
@@ -475,6 +524,8 @@ function startApp(platform: Platform): void {
     if (await confirmLeave()) await loadPath(path);
   }
 
+  const isAtBottom = (el: HTMLElement) => el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+
   function scrollRatio(el: HTMLElement): number {
     const max = el.scrollHeight - el.clientHeight;
     return max > 0 ? el.scrollTop / max : 0;
@@ -486,21 +537,34 @@ function startApp(platform: Platform): void {
   async function toggle(): Promise<void> {
     if (!doc) return;
     if (mode === 'read') {
-      const ratio = scrollRatio(viewer);
+      // Open the editor at the line that is at the top of the reading view, caret included.
+      const line = viewer.scrollTop < 1 ? 0 : topSourceLine(article, viewer.getBoundingClientRect().top);
+      const atBottom = isAtBottom(viewer);
       editor.value = doc.body;
       mode = 'edit';
       showMode();
       setHeadings(headingsFromSource(editor.value));
       if (!findbar.hidden) runSearch(false);
-      applyRatio(editor, ratio);
-      editor.focus();
+      const offset = lineToOffset(editor.value, line);
+      // Leave a little room above the line so the toolbar buttons don't cover it.
+      editor.scrollTop = line === 0 ? 0 : caretTop(editor, offset) - 24;
+      if (atBottom) editor.scrollTop = editor.scrollHeight;
+      editor.setSelectionRange(offset, offset);
+      editor.focus({ preventScroll: true });
+      updateActiveHeading();
     } else {
-      const ratio = scrollRatio(editor);
+      const atBottom = isAtBottom(editor);
+      const line = editor.scrollTop < 1 ? 0 : lineAtTop(editor);
       mode = 'read';
       showMode();
       drawEditHit();
       await render();
-      applyRatio(viewer, ratio);
+      const el = line === 0 ? null : elementForLine(article, line);
+      viewer.scrollTop = el
+        ? viewer.scrollTop + el.getBoundingClientRect().top - viewer.getBoundingClientRect().top + pixelOffsetForLine(el, line)
+        : 0;
+      if (atBottom) viewer.scrollTop = viewer.scrollHeight;
+      updateActiveHeading();
     }
   }
 
@@ -573,6 +637,66 @@ function startApp(platform: Platform): void {
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => e.preventDefault());
 
+  // ---- Update notice -------------------------------------------------------
+
+  async function checkForUpdate(): Promise<void> {
+    const now = Date.now();
+    let state = loadPrefs(storage()).update;
+    if (needsCheck(state, now)) {
+      let latest = state.latest;
+      try {
+        latest = parseLatestRelease(await platform.fetchLatestRelease());
+      } catch {
+        /* offline or GitHub unavailable: try again tomorrow, show nothing new */
+      }
+      state = { ...state, lastCheck: now, latest };
+      persist({ update: state });
+    }
+    appVersion = await platform.appVersion();
+    showUpdateBar();
+  }
+
+  let appVersion = '';
+  const SNOOZE = (version: string) => ({ version, until: Date.now() + SNOOZE_MS });
+
+  /** Shows or hides the bar from the saved state (also when another window changed it). */
+  function showUpdateBar(): void {
+    if (!appVersion) return;
+    const info = updateToShow(appVersion, loadPrefs(storage()).update, Date.now());
+    const bar = $('#update-bar');
+    if (!info) {
+      bar.hidden = true;
+      document.body.classList.remove('update-shown');
+      return;
+    }
+    $('#update-text').textContent = strings.updateAvailable(info.version);
+    const download = $<HTMLButtonElement>('#update-download');
+    const later = $<HTMLButtonElement>('#update-later');
+    download.textContent = strings.updateDownload;
+    later.textContent = strings.updateLater;
+    const hide = () => {
+      bar.hidden = true;
+      document.body.classList.remove('update-shown');
+    };
+    download.onclick = () => {
+      platform.openUrl(info.url).catch(reportError);
+      // Don't ask again in every new window while the download/installation is under way.
+      persist({ update: { ...loadPrefs(storage()).update, snoozed: SNOOZE(info.version) } });
+      hide();
+    };
+    later.onclick = () => {
+      persist({ update: { ...loadPrefs(storage()).update, snoozed: SNOOZE(info.version) } });
+      hide();
+    };
+    bar.hidden = false;
+    document.body.classList.add('update-shown');
+  }
+
+  // Another window said "Later" or "Download": follow along.
+  window.addEventListener('storage', (e) => {
+    if (e.key === null || e.key === 'md-editor.prefs') showUpdateBar();
+  });
+
   void (async () => {
     await platform.onLoadFile((path) => void openOther(path));
     await platform.onFileDrop((paths) => {
@@ -586,7 +710,10 @@ function startApp(platform: Platform): void {
     showRecent();
     const initial = await platform.initialPath();
     if (initial) await loadPath(initial);
+    checkForUpdate().catch(() => {});
   })();
 }
+
+if (import.meta.env.DEV) (window as unknown as { __mdTest: unknown }).__mdTest = { lineAtTop, caretTop };
 
 void loadPlatform().then(startApp);
