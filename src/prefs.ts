@@ -1,12 +1,15 @@
+import { DEFAULT_UPDATE_STATE, type UpdateState } from './update';
+
 /** Per-user preferences shared by all windows (stored in the web view's localStorage). */
 
 export interface Prefs {
   outlineOpen: boolean;
   zoom: number;
   recent: string[];
+  update: UpdateState;
 }
 
-export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [] };
+export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [], update: DEFAULT_UPDATE_STATE };
 export const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
 const KEY = 'md-editor.prefs';
 const MAX_RECENT = 8;
@@ -26,6 +29,21 @@ export function loadPrefs(storage: Pick<Storage, 'getItem'> | null): Prefs {
     recent: Array.isArray(o.recent)
       ? o.recent.filter((p): p is string => typeof p === 'string').slice(0, MAX_RECENT)
       : [],
+    update: readUpdate(o.update),
+  };
+}
+
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function readUpdate(v: unknown): UpdateState {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const latest = o.latest as Record<string, unknown> | null | undefined;
+  const snoozed = o.snoozed as Record<string, unknown> | null | undefined;
+  return {
+    lastCheck: isNum(o.lastCheck) ? o.lastCheck : 0,
+    latest: latest && isStr(latest.version) && isStr(latest.url) ? { version: latest.version, url: latest.url } : null,
+    snoozed: snoozed && isStr(snoozed.version) && isNum(snoozed.until) ? { version: snoozed.version, until: snoozed.until } : null,
   };
 }
 

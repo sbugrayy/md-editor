@@ -317,3 +317,43 @@ test.describe('review fixes', () => {
     expect(recent).toContain('/sample/README.md');
   });
 });
+
+test.describe('update notice', () => {
+  const newer = {
+    tag_name: 'v9.9.9',
+    html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v9.9.9',
+    draft: false,
+    prerelease: false,
+  };
+  const withRelease = async (page: Page, release: unknown) => {
+    await page.addInitScript((r) => localStorage.setItem('mock.latestRelease', JSON.stringify(r)), release);
+    await page.goto('/');
+    await expect(page.locator('.markdown-body h1')).toBeVisible();
+  };
+
+  test('shows the update bar for a newer release and opens its page', async ({ page }) => {
+    await withRelease(page, newer);
+    const bar = page.locator('#update-bar');
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText('9.9.9');
+    await page.locator('#update-download').click();
+    await expect(bar).toBeHidden();
+    expect(await mock<string[]>(page, 'openedUrls')).toEqual([newer.html_url]);
+  });
+
+  test('Later hides it and it stays hidden after reload', async ({ page }) => {
+    await withRelease(page, newer);
+    await page.locator('#update-later').click();
+    await expect(page.locator('#update-bar')).toBeHidden();
+    await page.reload();
+    await expect(page.locator('.markdown-body h1')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page.locator('#update-bar')).toBeHidden();
+  });
+
+  test('no bar when already up to date', async ({ page }) => {
+    await withRelease(page, { ...newer, tag_name: 'v0.2.0' });
+    await page.waitForTimeout(300);
+    await expect(page.locator('#update-bar')).toBeHidden();
+  });
+});

@@ -7,6 +7,7 @@ import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markd
 import { renderMarkdown } from './markdown/render';
 import type { Platform } from './platform/types';
 import { applyLocale, strings } from './strings';
+import { needsCheck, parseLatestRelease, SNOOZE_MS, updateToShow } from './update';
 import { caretTop, textBoxes } from './view/caret';
 import { addCopyButtons, copyText } from './view/codecopy';
 import { rewriteLocalImages } from './view/images';
@@ -573,6 +574,49 @@ function startApp(platform: Platform): void {
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => e.preventDefault());
 
+  // ---- Update notice -------------------------------------------------------
+
+  async function checkForUpdate(): Promise<void> {
+    const now = Date.now();
+    let state = loadPrefs(storage()).update;
+    if (needsCheck(state, now)) {
+      let latest = state.latest;
+      try {
+        latest = parseLatestRelease(await platform.fetchLatestRelease());
+      } catch {
+        /* offline or GitHub unavailable: try again tomorrow, show nothing new */
+      }
+      state = { ...state, lastCheck: now, latest };
+      persist({ update: state });
+    }
+    const info = updateToShow(await platform.appVersion(), state, now);
+    const bar = $('#update-bar');
+    if (!info) {
+      bar.hidden = true;
+      document.body.classList.remove('update-shown');
+      return;
+    }
+    $('#update-text').textContent = strings.updateAvailable(info.version);
+    const download = $<HTMLButtonElement>('#update-download');
+    const later = $<HTMLButtonElement>('#update-later');
+    download.textContent = strings.updateDownload;
+    later.textContent = strings.updateLater;
+    const hide = () => {
+      bar.hidden = true;
+      document.body.classList.remove('update-shown');
+    };
+    download.onclick = () => {
+      platform.openUrl(info.url).catch(reportError);
+      hide();
+    };
+    later.onclick = () => {
+      persist({ update: { ...loadPrefs(storage()).update, snoozed: { version: info.version, until: Date.now() + SNOOZE_MS } } });
+      hide();
+    };
+    bar.hidden = false;
+    document.body.classList.add('update-shown');
+  }
+
   void (async () => {
     await platform.onLoadFile((path) => void openOther(path));
     await platform.onFileDrop((paths) => {
@@ -586,6 +630,7 @@ function startApp(platform: Platform): void {
     showRecent();
     const initial = await platform.initialPath();
     if (initial) await loadPath(initial);
+    checkForUpdate().catch(() => {});
   })();
 }
 

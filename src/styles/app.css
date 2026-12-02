@@ -247,3 +247,38 @@ mark.search-hit.current { background: #ff9632; color: #000; }
 .edit-hits { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 body.outline-open .edit-hits { left: var(--outline-w); }
 .edit-hit { position: absolute; background: rgba(255, 150, 50, 0.45); border-radius: 2px; }
+
+/* ---- Update notice ----------------------------------------------------- */
+:root { --bar-h: 0px; }
+body.update-shown { --bar-h: 34px; }
+.update-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--accent-fg);
+  background: var(--accent);
+}
+.update-bar button {
+  padding: 2px 10px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-fg);
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.update-bar button + button { color: var(--accent-fg); background: transparent; border: 1px solid currentColor; }
+.viewer, .editor, .outline, .edit-hits { top: var(--bar-h); }
+.toggle, .outline-toggle { top: calc(10px + var(--bar-h)); }
+.findbar { top: calc(44px + var(--bar-h)); }
+.editor { height: calc(100% - var(--bar-h)); }

@@ -22,6 +22,9 @@ export interface Platform {
   documentStamp(path: string): Promise<Stamp | null>;
   confirmReload(name: string): Promise<'reload' | 'keep'>;
   onFocus(cb: () => void): Promise<void>;
+  appVersion(): Promise<string>;
+  /** GitHub's "latest release" JSON; rejects on any network or HTTP error. */
+  fetchLatestRelease(): Promise<unknown>;
   /** cb resolves false to keep the window open. */
   onCloseRequested(cb: () => Promise<boolean>): Promise<void>;
 }

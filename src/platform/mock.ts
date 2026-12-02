@@ -141,6 +141,12 @@ export function createMockPlatform(): Platform {
       return state.reloadAnswer;
     },
     onFocus: async () => {},
+    appVersion: async () => '0.2.0',
+    fetchLatestRelease: async () => {
+      const raw = localStorage.getItem('mock.latestRelease');
+      if (!raw) throw new Error('offline');
+      return JSON.parse(raw);
+    },
     onLoadFile: async () => {},
     onFileDrop: async () => {},
     onCloseRequested: async () => {},
