@@ -595,3 +595,41 @@ test('a rendered table in the editor is one table without gaps', async ({ page }
   });
   expect(Math.abs(gap)).toBeLessThanOrEqual(1);
 });
+
+test.describe('formatting and source view', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(content(page)).toBeVisible();
+  });
+
+  test('Ctrl+B in the editor makes text bold and does not toggle the outline', async ({ page }) => {
+    await page.evaluate(() => {
+      const ed = (window as any).__mdTest.editor;
+      const at = (ed.getText() as string).indexOf('Take over');
+      ed.select(at, at + 4);
+    });
+    await page.keyboard.press(`${mod}+b`);
+    await expect.poll(() => edText(page)).toContain('**Take** over the world');
+    await expect(page.locator('#outline')).toBeVisible();
+  });
+
+  test('Ctrl+/ shows the raw marks and back', async ({ page }) => {
+    const source = page.locator('#source');
+    await expect(source).toBeVisible();
+    await expect(source).toHaveText('Source');
+    await expect(page.locator('#editor .cm-editor.cm-live')).toHaveCount(1);
+    await content(page).press(`${mod}+/`);
+    await expect(page.locator('#editor .cm-editor.cm-live')).toHaveCount(0);
+    await expect(content(page)).toContainText('## Table');
+    await expect(source).toHaveAttribute('aria-pressed', 'true');
+    await source.click();
+    await expect(page.locator('#editor .cm-editor.cm-live')).toHaveCount(1);
+    await expect(source).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('the source button is only shown while editing', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await expect(page.locator('#source')).toBeHidden();
+  });
+});

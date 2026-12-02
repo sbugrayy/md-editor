@@ -19,6 +19,7 @@ export interface LiveEditor {
   selectedText(): string;
   setSourceMode(on: boolean): void;
   isSourceMode(): boolean;
+  onSourceModeChange(cb: (on: boolean) => void): void;
   /** Called after the user changes the text (not after setText). */
   onChange(cb: (text: string) => void): void;
   onScroll(cb: () => void): void;

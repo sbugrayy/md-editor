@@ -51,6 +51,7 @@ const isMarkdownPath = (p: string) => /\.(md|markdown)$/i.test(p);
 function startApp(platform: Platform): void {
   applyLocale(navigator.language, platform.isMac);
   const toggleBtn = $<HTMLButtonElement>('#toggle');
+  const sourceBtn = $<HTMLButtonElement>('#source');
   const welcome = $('#welcome');
   const viewer = $('#viewer');
   const article = $('.markdown-body');
@@ -118,6 +119,9 @@ function startApp(platform: Platform): void {
     toggleBtn.hidden = !hasDoc;
     viewer.hidden = !hasDoc || mode !== 'read';
     editorHost.hidden = !hasDoc || mode !== 'edit';
+    sourceBtn.hidden = !hasDoc || mode !== 'edit';
+    sourceBtn.textContent = strings.sourceView;
+    sourceBtn.title = strings.sourceViewTooltip;
     toggleBtn.textContent = mode === 'read' ? strings.edit : strings.preview;
     toggleBtn.title = mode === 'read' ? strings.editTooltip : strings.previewTooltip;
     updateOutlineVisibility();
@@ -515,6 +519,7 @@ function startApp(platform: Platform): void {
       refreshEditHits();
     });
     ed.onScroll(scheduleSpy);
+    ed.onSourceModeChange((on) => sourceBtn.setAttribute('aria-pressed', String(on)));
     live = ed;
     if (import.meta.env.DEV) (window as unknown as { __mdTest: { editor: LiveEditor } }).__mdTest.editor = ed;
     return ed;
@@ -559,6 +564,10 @@ function startApp(platform: Platform): void {
   }
 
   toggleBtn.addEventListener('click', () => void toggle());
+  sourceBtn.addEventListener('click', () => {
+    live?.setSourceMode(!live.isSourceMode());
+    live?.focus();
+  });
   $('#open').addEventListener('click', () => void pickAndOpen());
 
   window.addEventListener('keydown', (e) => {

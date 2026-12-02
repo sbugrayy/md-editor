@@ -305,3 +305,5 @@ body.update-shown { --bar-h: 34px; }
 body.outline-open .outline-resizer, body.outline-overlay .outline-resizer { display: block; }
 .outline-resizer:hover, body.resizing .outline-resizer { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 body.resizing { cursor: col-resize; user-select: none; }
+.source-toggle { right: calc(18px + 84px); }
+.source-toggle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); opacity: 1; }

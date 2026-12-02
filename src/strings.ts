@@ -35,6 +35,8 @@ export const en = {
   updateAvailable: (version: string) => `md-editor ${version} is available.`,
   updateDownload: 'Download',
   updateLater: 'Later',
+  sourceView: 'Source',
+  sourceViewHint: 'Show the Markdown source',
 };
 
 export type Strings = typeof en;
@@ -74,6 +76,8 @@ export const tr: Strings = {
   updateAvailable: (version: string) => `md-editor ${version} yayınlandı.`,
   updateDownload: 'İndir',
   updateLater: 'Daha sonra',
+  sourceView: 'Kaynak',
+  sourceViewHint: 'Markdown kaynağını göster',
 };
 
 /** Live strings: English until applyLocale() runs. */
@@ -83,6 +87,7 @@ export const strings = {
   previewTooltip: '',
   outlineTooltip: '',
   findTooltip: '',
+  sourceViewTooltip: '',
 };
 
 /** Chooses Turkish when the system language is Turkish, and shows Cmd or Ctrl in tooltips. */
@@ -94,6 +99,7 @@ export function applyLocale(language: string, isMac: boolean): void {
     previewTooltip: `${dict.preview} (${mod}+E)`,
     outlineTooltip: `${dict.outlineToggle} (${mod}+B)`,
     findTooltip: `${dict.find} (${mod}+F)`,
+    sourceViewTooltip: `${dict.sourceViewHint} (${mod}+/)`,
   });
 }
 

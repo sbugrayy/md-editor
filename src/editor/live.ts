@@ -2,6 +2,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap } from '@codemirror/view';
+import { insertLink, toggleWrap } from './format';
 import './editor.css';
 import { editorContext, linkAt, livePreview } from './preview';
 import { FrontMatter, MathSyntax } from './syntax';
@@ -13,6 +14,7 @@ class CodeMirrorEditor implements LiveEditor {
   private readonly preview = new Compartment();
   private source = false;
   private changeListeners: ((text: string) => void)[] = [];
+  private sourceListeners: ((on: boolean) => void)[] = [];
   private replacing = false;
 
   constructor(
@@ -32,7 +34,15 @@ class CodeMirrorEditor implements LiveEditor {
       editorContext.of(this.ctx),
       EditorView.editorAttributes.of({ class: 'cm-md' }),
       this.preview.of(this.source ? [] : this.previewExtensions()),
-      keymap.of([...defaultKeymap, ...historyKeymap]),
+      keymap.of([
+        { key: 'Mod-b', run: (v) => (v.dispatch(toggleWrap(v.state, '**')), true) },
+        { key: 'Mod-i', run: (v) => (v.dispatch(toggleWrap(v.state, '*')), true) },
+        { key: 'Mod-k', run: (v) => (v.dispatch(insertLink(v.state)), true) },
+        { key: 'Mod-`', run: (v) => (v.dispatch(toggleWrap(v.state, '`')), true) },
+        { key: 'Mod-/', run: () => (this.setSourceMode(!this.source), true) },
+        ...defaultKeymap,
+        ...historyKeymap,
+      ]),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && !this.replacing) {
           const text = u.state.doc.toString();
@@ -176,6 +186,11 @@ class CodeMirrorEditor implements LiveEditor {
   setSourceMode(on: boolean): void {
     this.source = on;
     this.view.dispatch({ effects: this.preview.reconfigure(on ? [] : this.previewExtensions()) });
+    this.sourceListeners.forEach((cb) => cb(on));
+  }
+
+  onSourceModeChange(cb: (on: boolean) => void): void {
+    this.sourceListeners.push(cb);
   }
 
   isSourceMode(): boolean {

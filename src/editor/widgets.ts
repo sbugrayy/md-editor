@@ -3,6 +3,7 @@ import { type EditorView, WidgetType } from '@codemirror/view';
 import { renderMermaidBlocks } from '../markdown/mermaid';
 import { renderMarkdown } from '../markdown/render';
 import { resolveImagePath } from '../view/images';
+import { toggleTask } from './format';
 import type { EditorContext } from './types';
 
 /** Clicking a rendered block puts the cursor in its source, so it can be edited. */
@@ -123,9 +124,7 @@ export class CheckboxWidget extends WidgetType {
     box.checked = this.checked;
     box.addEventListener('mousedown', (e) => {
       e.preventDefault();
-      // The marker is "[ ]" or "[x]": flip the middle character.
-      const at = view.posAtDOM(box) + 1;
-      view.dispatch({ changes: { from: at, to: at + 1, insert: this.checked ? ' ' : 'x' }, userEvent: 'input' });
+      view.dispatch(toggleTask(view.state, view.posAtDOM(box)));
     });
     return box;
   }
