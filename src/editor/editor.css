@@ -55,3 +55,14 @@
   height: 0.25em;
   background: var(--border);
 }
+
+/* Widgets */
+.cm-live .cm-image-widget { max-width: 100%; height: auto; vertical-align: middle; border-radius: 4px; }
+.cm-live .cm-math-block { display: block; text-align: center; padding: 6px 0; overflow-x: auto; cursor: text; }
+.cm-live .cm-mermaid-widget { text-align: center; padding: 8px 0; cursor: text; }
+.cm-live .cm-mermaid-widget svg { max-width: 100%; height: auto; }
+.cm-live .cm-table-widget { padding: 4px 0; cursor: text; font-size: 1em; }
+/* Widgets hold normal HTML: the editor's pre-wrap would show the line breaks between their tags. */
+.cm-live .cm-table-widget, .cm-live .cm-mermaid-widget, .cm-live .cm-math-widget { white-space: normal; }
+.cm-live .cm-table-widget table { margin: 0; }
+.cm-live .cm-task-box { margin: 0 0.35em 0.2em 0; vertical-align: middle; cursor: pointer; }

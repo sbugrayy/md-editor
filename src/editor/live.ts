@@ -3,8 +3,8 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap } from '@codemirror/view';
 import './editor.css';
-import { linkAt, livePreview } from './preview';
-import { FrontMatter } from './syntax';
+import { editorContext, linkAt, livePreview } from './preview';
+import { FrontMatter, MathSyntax } from './syntax';
 import type { EditorContext, LiveEditor } from './types';
 
 class CodeMirrorEditor implements LiveEditor {
@@ -28,7 +28,8 @@ class CodeMirrorEditor implements LiveEditor {
       history(),
       drawSelection(),
       EditorView.lineWrapping,
-      markdown({ base: markdownLanguage, extensions: [FrontMatter] }),
+      markdown({ base: markdownLanguage, extensions: [FrontMatter, MathSyntax] }),
+      editorContext.of(this.ctx),
       EditorView.editorAttributes.of({ class: 'cm-md' }),
       this.preview.of(this.source ? [] : this.previewExtensions()),
       keymap.of([...defaultKeymap, ...historyKeymap]),

@@ -2,13 +2,13 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import { buildDecorations, HIDE } from '../../src/editor/preview';
-import { FrontMatter } from '../../src/editor/syntax';
+import { FrontMatter, MathSyntax } from '../../src/editor/syntax';
 
 function state(doc: string, cursor = doc.length) {
   return EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
-    extensions: [markdown({ base: markdownLanguage, extensions: [FrontMatter] })],
+    extensions: [markdown({ base: markdownLanguage, extensions: [FrontMatter, MathSyntax] })],
   });
 }
 
@@ -17,6 +17,7 @@ function decos(s: EditorState): string[] {
   const out: string[] = [];
   buildDecorations(s).between(0, s.doc.length, (from, to, d) => {
     if (d === HIDE) out.push(`hide@${from}-${to}`);
+    else if (d.spec.widget) out.push(`widget:${d.spec.widget.constructor.name}@${from}-${to}`);
     else if (from === to && d.spec.class) out.push(`line:${d.spec.class}@${from}`);
     else if (d.spec.class) out.push(`mark:${d.spec.class}@${from}-${to}`);
   });
@@ -85,5 +86,36 @@ describe('live preview decorations', () => {
 
   it('bare web addresses are styled as links', () => {
     expect(decos(state('see https://example.com now', 0))).toContain('mark:cm-link-text@4-23');
+  });
+
+  it('image becomes a widget unless the cursor touches it', () => {
+    const doc = 'pic ![alt](img/a.png) end';
+    expect(decos(state(doc, 0))).toContain('widget:ImageWidget@4-21');
+    expect(decos(state(doc, 8)).some((x) => x.startsWith('widget'))).toBe(false);
+  });
+
+  it('table becomes a block widget; widget hidden while cursor inside', () => {
+    const doc = 'top\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nend';
+    expect(decos(state(doc, 0))).toContain('widget:TableWidget@5-34');
+    expect(decos(state(doc, 12)).some((x) => x.startsWith('widget:TableWidget'))).toBe(false);
+  });
+
+  it('math becomes widgets, raw while the cursor is inside', () => {
+    const doc = 'x $a^2$ y\n\n$$\nb\n$$\n\nz';
+    const away = decos(state(doc, 0));
+    expect(away).toContain('widget:MathWidget@2-7');
+    expect(away).toContain('widget:MathWidget@11-18');
+    expect(decos(state(doc, 15)).filter((x) => x.includes('MathWidget'))).toEqual(['widget:MathWidget@2-7']);
+  });
+
+  it('mermaid fence becomes a diagram widget', () => {
+    const doc = 'a\n\n```mermaid\ngraph TD\n```\n\nb';
+    expect(decos(state(doc, 0))).toContain('widget:MermaidWidget@3-26');
+  });
+
+  it('task marker becomes a checkbox', () => {
+    const doc = '- [ ] todo\n- [x] done\n\nz';
+    const d = decos(state(doc, doc.length));
+    expect(d).toEqual(expect.arrayContaining(['widget:CheckboxWidget@2-5', 'widget:CheckboxWidget@13-16']));
   });
 });

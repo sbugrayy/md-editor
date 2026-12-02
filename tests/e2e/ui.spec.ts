@@ -556,3 +556,42 @@ test.describe('review fixes: positions and update bar', () => {
     expect(await width()).toBe(224);
   });
 });
+
+test.describe('live editor widgets', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(content(page)).toBeVisible();
+  });
+
+  test('editor shows rendered table, math and diagram', async ({ page }) => {
+    await expect(page.locator('#editor .cm-table-widget table')).toBeVisible();
+    // The editor only draws what is on screen: scroll down to the math and the diagram.
+    await page.evaluate(() => (window as any).__mdTest.editor.scrollToBottom());
+    await expect(page.locator('#editor .cm-math-widget .katex').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#editor .cm-mermaid-widget svg')).toBeVisible({ timeout: 15000 });
+  });
+
+  test('clicking a task box toggles [ ] in the text', async ({ page }) => {
+    await page.locator('#editor .cm-task-box').nth(1).click();
+    await expect.poll(() => edText(page)).toContain('- [x] Take over the world');
+    await expect(page).toHaveTitle('• README.md — md-editor');
+  });
+
+  test('clicking a rendered table shows its Markdown for editing', async ({ page }) => {
+    await page.locator('#editor .cm-table-widget').click();
+    await expect(page.locator('#editor .cm-table-widget')).toHaveCount(0);
+    await expect(content(page)).toContainText('| Feature | Supported |');
+  });
+});
+
+test('a rendered table in the editor is one table without gaps', async ({ page }) => {
+  await page.keyboard.press(`${mod}+e`);
+  await expect(page.locator('#editor .cm-table-widget table')).toBeVisible();
+  const gap = await page.evaluate(() => {
+    const t = document.querySelector('#editor .cm-table-widget table')!;
+    const head = t.querySelector('thead')!.getBoundingClientRect();
+    const body = t.querySelector('tbody')!.getBoundingClientRect();
+    return body.top - head.bottom;
+  });
+  expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+});

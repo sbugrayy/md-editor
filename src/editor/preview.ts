@@ -1,7 +1,13 @@
 /** Typora-style live preview: style Markdown in place and hide its marks away from the cursor. */
 import { syntaxTree } from '@codemirror/language';
-import { type EditorState, type Range, StateField } from '@codemirror/state';
+import { type EditorState, Facet, type Range, StateField } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view';
+
+import type { EditorContext } from './types';
+import { CheckboxWidget, ImageWidget, MathWidget, MermaidWidget, TableWidget } from './widgets';
+
+/** Gives widgets access to the open document (for local images). */
+export const editorContext = Facet.define<EditorContext, EditorContext | null>({ combine: (v) => v[0] ?? null });
 
 /** Hides a range of Markdown syntax. */
 export const HIDE = Decoration.replace({});
@@ -31,6 +37,13 @@ export function buildDecorations(state: EditorState): DecorationSet {
   const hide = (from: number, to: number) => {
     if (to > from) out.push(HIDE.range(from, to));
   };
+  const ctx = state.facet(editorContext);
+  /** Replace whole lines [from, to] with a block widget (unless the cursor is in them). */
+  const block = (from: number, to: number, widget: Decoration['spec']['widget']) => {
+    const a = doc.lineAt(from).from;
+    const b = doc.lineAt(to).to;
+    if (!touched(a, b)) out.push(Decoration.replace({ widget, block: true }).range(a, b));
+  };
 
   syntaxTree(state).iterate({
     enter(node) {
@@ -38,6 +51,44 @@ export function buildDecorations(state: EditorState): DecorationSet {
       if (name === 'FrontMatter') {
         eachLine(from, to, line('cm-frontmatter'));
         return false;
+      }
+      if (name === 'FencedCode') {
+        const info = node.node.getChild('CodeInfo');
+        if (info && doc.sliceString(info.from, info.to).trim().toLowerCase() === 'mermaid') {
+          const text = node.node.getChild('CodeText');
+          const code = text ? doc.sliceString(text.from, text.to) : '';
+          const a = doc.lineAt(from).from;
+          if (touched(a, doc.lineAt(to).to)) eachLine(from, to, line('cm-codeblock'));
+          else block(from, to, new MermaidWidget(code));
+          return false;
+        }
+      }
+      if (name === 'Table') {
+        block(from, to, new TableWidget(doc.sliceString(doc.lineAt(from).from, doc.lineAt(to).to)));
+        return false;
+      }
+      if (name === 'BlockMath') {
+        const tex = doc.sliceString(from, to).replace(/^\s*\$\$/, '').replace(/\$\$\s*$/, '').trim();
+        block(from, to, new MathWidget(tex, true));
+        return false;
+      }
+      if (name === 'InlineMath') {
+        if (!touched(from, to)) out.push(Decoration.replace({ widget: new MathWidget(doc.sliceString(from + 1, to - 1), false) }).range(from, to));
+        return false;
+      }
+      if (name === 'Image') {
+        if (!touched(from, to)) {
+          const url = node.node.getChild('URL');
+          const text = doc.sliceString(from, to);
+          const alt = /^!\[([^\]]*)\]/.exec(text)?.[1] ?? '';
+          if (url) out.push(Decoration.replace({ widget: new ImageWidget(doc.sliceString(url.from, url.to), alt, ctx) }).range(from, to));
+        }
+        return false;
+      }
+      if (name === 'TaskMarker') {
+        const checked = /x/i.test(doc.sliceString(from, to));
+        out.push(Decoration.replace({ widget: new CheckboxWidget(checked) }).range(from, to));
+        return;
       }
       if (name === 'FencedCode' || name === 'CodeBlock') {
         eachLine(from, to, line('cm-codeblock'));
