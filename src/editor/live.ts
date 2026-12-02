@@ -2,6 +2,9 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap } from '@codemirror/view';
+import './editor.css';
+import { linkAt, livePreview } from './preview';
+import { FrontMatter } from './syntax';
 import type { EditorContext, LiveEditor } from './types';
 
 class CodeMirrorEditor implements LiveEditor {
@@ -25,7 +28,8 @@ class CodeMirrorEditor implements LiveEditor {
       history(),
       drawSelection(),
       EditorView.lineWrapping,
-      markdown({ base: markdownLanguage }),
+      markdown({ base: markdownLanguage, extensions: [FrontMatter] }),
+      EditorView.editorAttributes.of({ class: 'cm-md' }),
       this.preview.of(this.source ? [] : this.previewExtensions()),
       keymap.of([...defaultKeymap, ...historyKeymap]),
       EditorView.updateListener.of((u) => {
@@ -37,10 +41,23 @@ class CodeMirrorEditor implements LiveEditor {
     ];
   }
 
-  /** Live-preview extensions (filled in by later tasks). */
+  /** Live preview: styled text, Markdown marks only where the cursor is, Ctrl/Cmd+click on links. */
   protected previewExtensions(): Extension[] {
-    void this.ctx;
-    return [];
+    return [
+      livePreview,
+      EditorView.editorAttributes.of({ class: 'cm-live' }),
+      EditorView.domEventHandlers({
+        mousedown: (e, view) => {
+          if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return false;
+          const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+          const url = pos === null ? null : linkAt(view.state, pos);
+          if (!url) return false;
+          e.preventDefault();
+          this.ctx.openLink(url);
+          return true;
+        },
+      }),
+    ];
   }
 
   private createState(text: string): EditorState {
