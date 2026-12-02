@@ -45,6 +45,9 @@ export async function renderMermaidBlocks(root: ParentNode, render: MermaidRende
       holder.replaceChildren(title, detail);
     }
     holder.dataset.mermaidSource = code;
+    // Keep the block's place in the source so read/edit switching can still find it.
+    if (block.dataset.sourceLine) holder.dataset.sourceLine = block.dataset.sourceLine;
+    if (block.dataset.sourceEnd) holder.dataset.sourceEnd = block.dataset.sourceEnd;
     block.replaceWith(holder);
   }
 }
@@ -60,6 +63,8 @@ export async function rerenderMermaid(root: ParentNode, render: MermaidRender = 
     const pre = holder.ownerDocument.createElement('pre');
     pre.className = 'mermaid';
     pre.textContent = holder.dataset.mermaidSource ?? '';
+    if (holder.dataset.sourceLine) pre.dataset.sourceLine = holder.dataset.sourceLine;
+    if (holder.dataset.sourceEnd) pre.dataset.sourceEnd = holder.dataset.sourceEnd;
     holder.replaceWith(pre);
   });
   await renderMermaidBlocks(root, render);

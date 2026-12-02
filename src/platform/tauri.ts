@@ -42,7 +42,10 @@ export function createTauriPlatform(): Platform {
     },
     appVersion: () => getVersion(),
     async fetchLatestRelease() {
-      const res = await fetch(LATEST_RELEASE_URL, { headers: { Accept: 'application/vnd.github+json' } });
+      const res = await fetch(LATEST_RELEASE_URL, {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(10_000),
+      });
       if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
       return res.json();
     },

@@ -31,21 +31,24 @@ function createParser(): Md {
     for (const token of state.tokens) {
       if (token.map && token.level === 0 && token.nesting !== -1) {
         token.attrSet('data-source-line', String(token.map[0] + offset));
+        token.attrSet('data-source-end', String(token.map[1] + offset));
       }
     }
   });
 
-  const lineAttr = (line: string | number | null) => (line === null ? '' : ` data-source-line="${line}"`);
+  const lineAttr = (line: string | number | null, end: string | number | null) =>
+    (line === null ? '' : ` data-source-line="${line}"`) + (end === null ? '' : ` data-source-end="${end}"`);
   const defaultFence = md.renderer.rules.fence!;
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
     const token = tokens[idx];
     const line = token.attrGet('data-source-line');
+    const end = token.attrGet('data-source-end');
     if (token.info.trim().split(/\s+/)[0] === 'mermaid') {
-      return `<pre class="mermaid"${lineAttr(line)}>${md.utils.escapeHtml(token.content)}</pre>\n`;
+      return `<pre class="mermaid"${lineAttr(line, end)}>${md.utils.escapeHtml(token.content)}</pre>\n`;
     }
     // Highlighted fences come back as a finished <pre>, without the token's attributes.
     const html = defaultFence(tokens, idx, options, env, self);
-    return html.startsWith('<pre>') ? `<pre${lineAttr(line)}>` + html.slice(5) : html;
+    return html.startsWith('<pre>') ? `<pre${lineAttr(line, end)}>` + html.slice(5) : html;
   };
   return md;
 }
@@ -79,9 +82,9 @@ export async function renderMarkdown(source: string): Promise<string> {
   let lineOffset = 0;
   const fm = FRONT_MATTER.exec(source);
   if (fm) {
-    prefix = `<pre class="front-matter" data-source-line="0"><code>${plain.utils.escapeHtml(fm[1])}</code></pre>\n`;
-    body = source.slice(fm[0].length);
     lineOffset = fm[0].split('\n').length - 1;
+    prefix = `<pre class="front-matter" data-source-line="0" data-source-end="${lineOffset}"><code>${plain.utils.escapeHtml(fm[1])}</code></pre>\n`;
+    body = source.slice(fm[0].length);
   }
   const md = HAS_MATH.test(body) ? await mathParser() : plain;
   return DOMPurify.sanitize(prefix + md.render(body, { lineOffset }), {

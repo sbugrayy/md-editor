@@ -78,6 +78,16 @@ const LONG = Array.from(
   (_, i) => `## Section ${i + 1}\n\n${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(18)}\n`,
 ).join('\n');
 
+const LIST =
+  '# Doc\n\n' +
+  Array.from({ length: 6 }, (_, i) => `## Part ${i + 1}\n\n${'Some words to read here. '.repeat(30)}\n`).join('\n') +
+  '\n## List\n\n' +
+  Array.from({ length: 200 }, (_, i) => `- item ${i}`).join('\n') +
+  '\n';
+
+const CODE =
+  '# Code\n\nIntro.\n\n```js\n' + Array.from({ length: 300 }, (_, i) => `line${i}();`).join('\n') + '\n```\n\nEnd.\n';
+
 interface MockState {
   readDelayMs: number;
   errors: string[];
@@ -90,7 +100,7 @@ interface MockState {
 }
 
 export function createMockPlatform(): Platform {
-  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE, '/sample/long.md': LONG };
+  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE, '/sample/long.md': LONG, '/sample/list.md': LIST, '/sample/code.md': CODE };
   const stamps: Record<string, { modified: number; size: number }> = {};
   for (const [p, c] of Object.entries(files)) stamps[p] = { modified: 1, size: c.length };
   const state: MockState = {

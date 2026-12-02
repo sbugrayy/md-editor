@@ -126,3 +126,11 @@ describe('source lines', () => {
     expect(d.querySelector('h1')?.getAttribute('data-source-line')).toBe('3');
   });
 });
+
+describe('review fixes: source ranges', () => {
+  it('tags blocks with where they end too', async () => {
+    const d = dom(await renderMarkdown('- a\n- b\n- c\n\npara\n'));
+    expect(d.querySelector('ul')?.getAttribute('data-source-end')).toBe('4'); // markdown-it includes the blank line after a list
+    expect(d.querySelector('p')?.getAttribute('data-source-end')).toBe('5');
+  });
+});

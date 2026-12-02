@@ -56,3 +56,9 @@ describe('update check', () => {
     expect(updateToShow('0.2.0', { ...base, snoozed: { version: '0.2.5', until: 100 } }, 50)).toEqual(latest);
   });
 });
+
+describe('review fixes: update', () => {
+  it('checks again when the saved check time is in the future', () => {
+    expect(needsCheck({ lastCheck: 10_000, latest: null, snoozed: null }, 5_000)).toBe(true);
+  });
+});

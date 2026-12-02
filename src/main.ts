@@ -23,7 +23,7 @@ import {
   setActive,
 } from './view/outline';
 import { clearHighlight, findAll, highlight } from './view/search';
-import { elementForLine, lineAtTop, topSourceLine } from './view/position';
+import { elementForLine, lineAtTop, pixelOffsetForLine, topSourceLine } from './view/position';
 import { renderRecent } from './view/recent';
 import { isReloadKey, matchShortcut } from './view/shortcuts';
 
@@ -356,7 +356,17 @@ function startApp(platform: Platform): void {
     editTops = null;
   }
   applyOutlineWidth(prefs.outlineWidth);
+  resizer.tabIndex = 0;
+  resizer.setAttribute('aria-label', strings.outline);
+  resizer.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const width = clampOutlineWidth(prefs.outlineWidth + (e.key === 'ArrowRight' ? 16 : -16), window.innerWidth);
+    persist({ outlineWidth: Math.max(160, width) });
+    applyOutlineWidth(width);
+  });
   resizer.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return; // left button only
     e.preventDefault();
     resizer.setPointerCapture(e.pointerId);
     document.body.classList.add('resizing');
@@ -371,7 +381,7 @@ function startApp(platform: Platform): void {
       resizer.removeEventListener('pointerup', up);
       resizer.removeEventListener('pointercancel', up);
       document.body.classList.remove('resizing');
-      persist({ outlineWidth: width });
+      persist({ outlineWidth: Math.max(160, width) }); // narrow windows may clamp below the saved minimum
       scheduleSpy();
     };
     resizer.addEventListener('pointermove', move);
@@ -514,6 +524,8 @@ function startApp(platform: Platform): void {
     if (await confirmLeave()) await loadPath(path);
   }
 
+  const isAtBottom = (el: HTMLElement) => el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+
   function scrollRatio(el: HTMLElement): number {
     const max = el.scrollHeight - el.clientHeight;
     return max > 0 ? el.scrollTop / max : 0;
@@ -527,24 +539,31 @@ function startApp(platform: Platform): void {
     if (mode === 'read') {
       // Open the editor at the line that is at the top of the reading view, caret included.
       const line = viewer.scrollTop < 1 ? 0 : topSourceLine(article, viewer.getBoundingClientRect().top);
+      const atBottom = isAtBottom(viewer);
       editor.value = doc.body;
       mode = 'edit';
       showMode();
       setHeadings(headingsFromSource(editor.value));
       if (!findbar.hidden) runSearch(false);
       const offset = lineToOffset(editor.value, line);
-      editor.scrollTop = line === 0 ? 0 : caretTop(editor, offset);
+      // Leave a little room above the line so the toolbar buttons don't cover it.
+      editor.scrollTop = line === 0 ? 0 : caretTop(editor, offset) - 24;
+      if (atBottom) editor.scrollTop = editor.scrollHeight;
       editor.setSelectionRange(offset, offset);
       editor.focus({ preventScroll: true });
       updateActiveHeading();
     } else {
+      const atBottom = isAtBottom(editor);
       const line = editor.scrollTop < 1 ? 0 : lineAtTop(editor);
       mode = 'read';
       showMode();
       drawEditHit();
       await render();
       const el = line === 0 ? null : elementForLine(article, line);
-      viewer.scrollTop = el ? viewer.scrollTop + el.getBoundingClientRect().top - viewer.getBoundingClientRect().top : 0;
+      viewer.scrollTop = el
+        ? viewer.scrollTop + el.getBoundingClientRect().top - viewer.getBoundingClientRect().top + pixelOffsetForLine(el, line)
+        : 0;
+      if (atBottom) viewer.scrollTop = viewer.scrollHeight;
       updateActiveHeading();
     }
   }
@@ -633,7 +652,17 @@ function startApp(platform: Platform): void {
       state = { ...state, lastCheck: now, latest };
       persist({ update: state });
     }
-    const info = updateToShow(await platform.appVersion(), state, now);
+    appVersion = await platform.appVersion();
+    showUpdateBar();
+  }
+
+  let appVersion = '';
+  const SNOOZE = (version: string) => ({ version, until: Date.now() + SNOOZE_MS });
+
+  /** Shows or hides the bar from the saved state (also when another window changed it). */
+  function showUpdateBar(): void {
+    if (!appVersion) return;
+    const info = updateToShow(appVersion, loadPrefs(storage()).update, Date.now());
     const bar = $('#update-bar');
     if (!info) {
       bar.hidden = true;
@@ -651,15 +680,22 @@ function startApp(platform: Platform): void {
     };
     download.onclick = () => {
       platform.openUrl(info.url).catch(reportError);
+      // Don't ask again in every new window while the download/installation is under way.
+      persist({ update: { ...loadPrefs(storage()).update, snoozed: SNOOZE(info.version) } });
       hide();
     };
     later.onclick = () => {
-      persist({ update: { ...loadPrefs(storage()).update, snoozed: { version: info.version, until: Date.now() + SNOOZE_MS } } });
+      persist({ update: { ...loadPrefs(storage()).update, snoozed: SNOOZE(info.version) } });
       hide();
     };
     bar.hidden = false;
     document.body.classList.add('update-shown');
   }
+
+  // Another window said "Later" or "Download": follow along.
+  window.addEventListener('storage', (e) => {
+    if (e.key === null || e.key === 'md-editor.prefs') showUpdateBar();
+  });
 
   void (async () => {
     await platform.onLoadFile((path) => void openOther(path));
@@ -678,6 +714,6 @@ function startApp(platform: Platform): void {
   })();
 }
 
-if (import.meta.env.DEV) (window as unknown as { __mdTest: unknown }).__mdTest = { lineAtTop };
+if (import.meta.env.DEV) (window as unknown as { __mdTest: unknown }).__mdTest = { lineAtTop, caretTop };
 
 void loadPlatform().then(startApp);

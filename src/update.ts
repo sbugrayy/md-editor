@@ -1,7 +1,7 @@
 /** "A newer version is available" — checking GitHub's latest published release. */
 
 export const LATEST_RELEASE_URL = 'https://api.github.com/repos/sbugrayy/md-editor/releases/latest';
-const RELEASE_PAGE_PREFIX = 'https://github.com/sbugrayy/md-editor/releases/';
+export const RELEASE_PAGE_PREFIX = 'https://github.com/sbugrayy/md-editor/releases/';
 const DAY_MS = 86_400_000;
 
 export interface UpdateInfo {
@@ -46,7 +46,8 @@ export function parseLatestRelease(json: unknown): UpdateInfo | null {
 }
 
 export function needsCheck(state: UpdateState, now: number): boolean {
-  return now - state.lastCheck >= DAY_MS;
+  // A check time in the future means the clock was wrong when it was saved: check now.
+  return now < state.lastCheck || now - state.lastCheck >= DAY_MS;
 }
 
 /** The update to announce, unless it isn't newer or the user said "Later" for it recently. */
