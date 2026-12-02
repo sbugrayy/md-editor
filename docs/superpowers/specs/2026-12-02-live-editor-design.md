@@ -1,7 +1,7 @@
 # md-editor — Typora Tarzı Canlı Düzenleme Tasarımı (v0.3)
 
 Tarih: 2026-12-02
-Durum: Onay bekliyor
+Durum: Onaylandı
 Önceki tasarımlar: v0.1, v0.2 ve "güncelleme bildirimi + arayüz" (bu doküman onların üstüne kuruludur)
 
 ## 1. Amaç
@@ -88,13 +88,10 @@ Böylece sadece değiştirilen yer değişir. Satır sonları, BOM ve dokunulmay
 - **Düz metin kutusu kaldırılıyor;** onun yerini "kaynak görünümü" alıyor.
 - **Boyut:** Tahmini kurulum artışı ~0,2–0,4 MB.
 
-## 7. Açık soru (kullanıcıya)
+## 7. Alınan kararlar
 
-1. **`Ctrl/Cmd+B` çakışması:** Şu an başlık panelini açıp kapatıyor. Editörlerde ise standart
-   olarak **kalın** demek. Öneri:
-   - Düzenleme modunda `Ctrl/Cmd+B` kalın yapsın.
-   - Başlık paneli kısayolu her iki modda da `Ctrl/Cmd+Shift+L` olsun (Typora'daki gibi).
-     Panel butonu (☰) aynen duruyor.
+1. **Kısayollar:** Düzenleme modunda `Ctrl/Cmd+B` **kalın** yapıyor. Başlık paneli kısayolu iki
+   modda da **`Ctrl/Cmd+Shift+L`** oluyor (Typora'daki gibi). ☰ butonu aynen kalıyor.
 
 ## 8. Kurucuya bırakılanlar
 
