@@ -12,7 +12,7 @@ that already ships with your operating system instead of bundling a browser.
 
 - Opens `.md` / `.markdown` files with a double-click, in reading mode
 - GitHub-style rendering: tables, task lists, highlighted code, images, math (KaTeX), diagrams (Mermaid)
-- **Outline** of the document's headings on the left; the section you're reading is highlighted
+- **Outline** of the document's headings on the left; the section you're reading is highlighted; drag the divider to make it wider or narrower
 - **Find in document**, case-insensitive and aware of Turkish `İ`/`ı`
 - **Text size** you can change and that's remembered
 - **Copy** button on code blocks
@@ -20,6 +20,7 @@ that already ships with your operating system instead of bundling a browser.
 - Plain-text edit mode; line endings and encoding are kept exactly as they were
 - **Recent files** on the start screen; window size and position are remembered
 - Light and dark theme follow the system; English or Turkish follows the system language
+- Tells you when a new version is out, with a button to the download page
 
 ## Download
 
