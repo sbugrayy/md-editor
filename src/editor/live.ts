@@ -1,0 +1,166 @@
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import { drawSelection, EditorView, keymap } from '@codemirror/view';
+import type { EditorContext, LiveEditor } from './types';
+
+class CodeMirrorEditor implements LiveEditor {
+  readonly view: EditorView;
+  readonly dom: HTMLElement;
+  private readonly preview = new Compartment();
+  private source = false;
+  private changeListeners: ((text: string) => void)[] = [];
+  private replacing = false;
+
+  constructor(
+    host: HTMLElement,
+    private readonly ctx: EditorContext,
+  ) {
+    this.view = new EditorView({ state: this.createState(''), parent: host });
+    this.dom = this.view.dom;
+  }
+
+  private extensions(): Extension[] {
+    return [
+      history(),
+      drawSelection(),
+      EditorView.lineWrapping,
+      markdown({ base: markdownLanguage }),
+      this.preview.of(this.source ? [] : this.previewExtensions()),
+      keymap.of([...defaultKeymap, ...historyKeymap]),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged && !this.replacing) {
+          const text = u.state.doc.toString();
+          this.changeListeners.forEach((cb) => cb(text));
+        }
+      }),
+    ];
+  }
+
+  /** Live-preview extensions (filled in by later tasks). */
+  protected previewExtensions(): Extension[] {
+    void this.ctx;
+    return [];
+  }
+
+  private createState(text: string): EditorState {
+    return EditorState.create({ doc: text, extensions: this.extensions() });
+  }
+
+  getText(): string {
+    return this.view.state.doc.toString();
+  }
+
+  setText(text: string): void {
+    const { anchor, head } = this.view.state.selection.main;
+    const scroll = this.view.scrollDOM.scrollTop;
+    this.replacing = true;
+    try {
+      this.view.setState(this.createState(text));
+      const len = text.length;
+      this.view.dispatch({ selection: { anchor: Math.min(anchor, len), head: Math.min(head, len) } });
+    } finally {
+      this.replacing = false;
+    }
+    this.view.scrollDOM.scrollTop = scroll;
+  }
+
+  focus(): void {
+    this.view.focus();
+  }
+
+  /**
+   * When only the tail of a long wrapped line (or a blank line) shows at the top and the next
+   * line starts in the upper half of the view, the next line is the one the reader is looking at.
+   */
+  lineAtTop(): number {
+    const view = this.view;
+    const doc = view.state.doc;
+    const top = view.scrollDOM.scrollTop - view.documentPadding.top;
+    const limit = top + view.scrollDOM.clientHeight * 0.5;
+    let block = view.lineBlockAtHeight(top + 1);
+    let n = doc.lineAt(block.from).number;
+    const next = () => (n < doc.lines ? view.lineBlockAt(doc.line(n + 1).from) : null);
+    const following = next();
+    // A line counts as "scrolled past" only when a real part of it is hidden, not a few pixels.
+    const hidden = top - block.top;
+    if (hidden > Math.min(block.height / 2, 20) && following && following.top < limit) {
+      n++;
+      block = following;
+    }
+    while (!doc.line(n).text.trim() && n < doc.lines) {
+      const after = next();
+      if (!after || after.top >= limit) break;
+      n++;
+    }
+    return n - 1;
+  }
+
+  private lineStart(line: number): number {
+    const doc = this.view.state.doc;
+    return doc.line(Math.max(1, Math.min(doc.lines, line + 1))).from;
+  }
+
+  scrollToLine(line: number, opts: { caret?: boolean; margin?: number } = {}): void {
+    const pos = this.lineStart(line);
+    if (line <= 0) {
+      // The very top includes the editor's top padding: just go there.
+      if (opts.caret) this.view.dispatch({ selection: { anchor: 0 } });
+      this.view.scrollDOM.scrollTop = 0;
+      return;
+    }
+    const scroll = () => EditorView.scrollIntoView(pos, { y: 'start', yMargin: opts.margin ?? 0 });
+    this.view.dispatch({ selection: opts.caret ? { anchor: pos } : undefined, effects: scroll() });
+    // Lines above the target are only estimated until they have been on screen; once the
+    // first scroll has measured them, a second pass lands exactly on the line.
+    requestAnimationFrame(() => this.view.dispatch({ effects: scroll() }));
+  }
+
+  lineTops(lines: number[]): number[] {
+    return lines.map((l) => this.view.lineBlockAt(this.lineStart(l)).top + this.view.documentPadding.top);
+  }
+
+  scrollTop(): number {
+    return this.view.scrollDOM.scrollTop;
+  }
+
+  viewportHeight(): number {
+    return this.view.scrollDOM.clientHeight;
+  }
+
+  select(from: number, to: number, center = false): void {
+    const len = this.view.state.doc.length;
+    const a = Math.min(from, len);
+    const b = Math.min(to, len);
+    this.view.dispatch({
+      selection: { anchor: a, head: b },
+      effects: center ? EditorView.scrollIntoView(a, { y: 'center' }) : undefined,
+    });
+  }
+
+  selectedText(): string {
+    const { from, to } = this.view.state.selection.main;
+    return this.view.state.sliceDoc(from, to);
+  }
+
+  setSourceMode(on: boolean): void {
+    this.source = on;
+    this.view.dispatch({ effects: this.preview.reconfigure(on ? [] : this.previewExtensions()) });
+  }
+
+  isSourceMode(): boolean {
+    return this.source;
+  }
+
+  onChange(cb: (text: string) => void): void {
+    this.changeListeners.push(cb);
+  }
+
+  onScroll(cb: () => void): void {
+    this.view.scrollDOM.addEventListener('scroll', cb);
+  }
+}
+
+export function createLiveEditor(host: HTMLElement, ctx: EditorContext): LiveEditor {
+  return new CodeMirrorEditor(host, ctx);
+}

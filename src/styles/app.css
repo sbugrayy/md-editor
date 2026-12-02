@@ -46,16 +46,26 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  border: 0;
-  outline: none;
-  resize: none;
-  padding: 40px max(24px, calc((100% - 800px) / 2)) 64px;
   background: var(--editor-bg);
   color: var(--fg);
+}
+.editor .cm-editor { height: 100%; outline: none; }
+.editor .cm-scroller {
   font-size: calc(14px * var(--doc-zoom, 1));
   line-height: 1.6;
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-  tab-size: 4;
+}
+.editor .cm-content {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 40px 24px 64px;
+  caret-color: var(--fg);
+}
+.editor .cm-line { padding: 0; }
+.editor .cm-cursor { border-left-color: var(--fg); }
+.editor .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; }
+.editor .cm-focused .cm-selectionBackground, .editor .cm-editor.cm-focused .cm-selectionBackground {
+  background: color-mix(in srgb, var(--accent) 30%, transparent) !important;
 }
 
 .toggle {
@@ -244,10 +254,7 @@ mark.search-hit.current { background: #ff9632; color: #000; }
 .recent .name { font-size: 14px; color: var(--accent); }
 .recent .dir { overflow: hidden; font-size: 12px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 
-/* Find match in edit mode (the textarea doesn't draw its selection while the find box has focus). */
-.edit-hits { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-body.outline-open .edit-hits { left: var(--outline-w); }
-.edit-hit { position: absolute; background: rgba(255, 150, 50, 0.45); border-radius: 2px; }
+
 
 /* ---- Update notice ----------------------------------------------------- */
 :root { --bar-h: 0px; }
@@ -279,7 +286,7 @@ body.update-shown { --bar-h: 34px; }
   cursor: pointer;
 }
 .update-bar button + button { color: var(--accent-fg); background: transparent; border: 1px solid currentColor; }
-.viewer, .editor, .outline, .edit-hits { top: var(--bar-h); }
+.viewer, .editor, .outline { top: var(--bar-h); }
 .toggle, .outline-toggle { top: calc(10px + var(--bar-h)); }
 .findbar { top: calc(44px + var(--bar-h)); }
 .editor { height: calc(100% - var(--bar-h)); }

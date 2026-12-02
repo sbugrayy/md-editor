@@ -7,6 +7,16 @@ async function mock<T>(page: Page, key: string): Promise<T> {
 
 const mod = 'ControlOrMeta';
 
+// The live editor (CodeMirror) is reached through the dev-only window.__mdTest hook.
+const content = (page: Page) => page.locator('#editor .cm-content');
+const edText = (page: Page) => page.evaluate(() => (window as any).__mdTest.editor.getText() as string);
+const edSel = (page: Page) =>
+  page.evaluate(() => {
+    const r = (window as any).__mdTest.editor.view.state.selection.main;
+    return [r.from, r.to] as [number, number];
+  });
+const edScrollTop = (page: Page) => page.evaluate(() => (window as any).__mdTest.editor.scrollTop() as number);
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.markdown-body h1')).toBeVisible();
@@ -24,8 +34,8 @@ test('renders sample doc with table, code, image, math and diagram', async ({ pa
 
 test('toggle to edit and back keeps edits', async ({ page }) => {
   await page.keyboard.press(`${mod}+e`);
-  const editor = page.locator('#editor');
-  await expect(editor).toBeVisible();
+  await expect(page.locator('#editor')).toBeVisible();
+  const editor = content(page);
   await expect(page.locator('#toggle')).toHaveText('Preview');
   await editor.press(`${mod}+End`);
   await editor.pressSequentially('\n\n## Added heading\n');
@@ -37,8 +47,8 @@ test('toggle to edit and back keeps edits', async ({ page }) => {
 
 test('save clears dirty marker', async ({ page }) => {
   await page.locator('#toggle').click();
-  await page.locator('#editor').press(`${mod}+End`);
-  await page.locator('#editor').pressSequentially('x');
+  await content(page).press(`${mod}+End`);
+  await content(page).pressSequentially('x');
   await page.keyboard.press(`${mod}+s`);
   await expect(page).toHaveTitle('README.md — md-editor');
   const saved = await mock<{ path: string; contents: string }[]>(page, 'saved');
@@ -86,7 +96,7 @@ test.describe('edge cases', () => {
 
 test('reload keys, context menu and unload are blocked while edits are unsaved', async ({ page }) => {
   await page.keyboard.press(`${mod}+e`);
-  await page.locator('#editor').pressSequentially('unsaved');
+  await content(page).pressSequentially('unsaved');
   const prevented = await page.evaluate(() => {
     const fire = (target: EventTarget, ev: Event) => (target.dispatchEvent(ev), ev.defaultPrevented);
     const key = (k: string, ctrlKey = false) =>
@@ -116,24 +126,22 @@ test.describe('outline', () => {
     await expect(outline.locator('li.active')).toHaveText('Diagram');
   });
 
-  test('Ctrl+B hides and shows the outline, remembered after reload', async ({ page }) => {
-    await page.keyboard.press(`${mod}+b`);
+  test('Ctrl+Shift+L hides and shows the outline, remembered after reload', async ({ page }) => {
+    await page.keyboard.press(`${mod}+Shift+L`);
     await expect(page.locator('#outline')).toBeHidden();
     await page.reload();
     await expect(page.locator('.markdown-body h1')).toBeVisible();
     await expect(page.locator('#outline')).toBeHidden();
-    await page.keyboard.press(`${mod}+b`);
+    await page.keyboard.press(`${mod}+Shift+L`);
     await expect(page.locator('#outline')).toBeVisible();
   });
 
   test('outline in edit mode moves the caret to the heading line', async ({ page }) => {
     await page.keyboard.press(`${mod}+e`);
+    await expect(content(page)).toBeVisible();
     await page.locator('#outline').getByRole('button', { name: 'Code' }).click();
-    const [caret, expected] = await page.locator('#editor').evaluate((t: HTMLTextAreaElement) => [
-      t.selectionStart,
-      t.value.indexOf('## Code'),
-    ]);
-    expect(caret).toBe(expected);
+    const [caret] = await edSel(page);
+    expect(caret).toBe((await edText(page)).indexOf('## Code'));
   });
 });
 
@@ -166,14 +174,14 @@ test.describe('find', () => {
 
   test('find works in edit mode by selecting text', async ({ page }) => {
     await page.keyboard.press(`${mod}+e`);
+    await expect(content(page)).toBeVisible();
     await page.keyboard.press(`${mod}+f`);
     const input = page.locator('#find-input');
     await input.fill('Markdown');
-    const sel = () => page.locator('#editor').evaluate((t: HTMLTextAreaElement) => [t.selectionStart, t.selectionEnd]);
-    await expect.poll(async () => { const [a, b] = await sel(); return b - a; }).toBe(8);
-    const first = await sel();
+    await expect.poll(async () => { const [a, b] = await edSel(page); return b - a; }).toBe(8);
+    const first = await edSel(page);
     await input.press('Enter');
-    const second = await page.locator('#editor').evaluate((t: HTMLTextAreaElement) => t.selectionStart);
+    const [second] = await edSel(page);
     expect(second).toBeGreaterThan(first[0]);
   });
 });
@@ -222,23 +230,23 @@ test.describe('external changes', () => {
 
   test('dirty document asks before reloading and keeps edits on "keep"', async ({ page }) => {
     await page.keyboard.press(`${mod}+e`);
-    await page.locator('#editor').press(`${mod}+End`);
-    await page.locator('#editor').pressSequentially('MINE');
+    await content(page).press(`${mod}+End`);
+    await content(page).pressSequentially('MINE');
     await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Theirs\n'));
     await expect.poll(() => mock<string[]>(page, 'reloadAsked'), { timeout: 4000 }).toEqual(['README.md']);
-    await expect(page.locator('#editor')).toHaveValue(/MINE$/);
+    await expect.poll(() => edText(page)).toMatch(/MINE$/);
     await expect(page).toHaveTitle('• README.md — md-editor');
   });
 
   test('saving does not count as an outside change', async ({ page }) => {
     await page.keyboard.press(`${mod}+e`);
-    await page.locator('#editor').press(`${mod}+End`);
-    await page.locator('#editor').pressSequentially('x');
+    await content(page).press(`${mod}+End`);
+    await content(page).pressSequentially('x');
     await page.keyboard.press(`${mod}+s`);
-    await page.locator('#editor').pressSequentially('y');
+    await content(page).pressSequentially('y');
     await page.waitForTimeout(2500);
     expect(await mock<string[]>(page, 'reloadAsked')).toEqual([]);
-    await expect(page.locator('#editor')).toHaveValue(/xy$/);
+    await expect.poll(() => edText(page)).toMatch(/xy$/);
   });
 });
 
@@ -251,10 +259,10 @@ test.describe('review fixes', () => {
     await setMock(page, 'readDelayMs', 1500);
     await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Theirs\n'));
     await page.waitForTimeout(2300); // the 2 s poll has started reading
-    await page.locator('#editor').press(`${mod}+End`);
-    await page.locator('#editor').pressSequentially('MINE');
+    await content(page).press(`${mod}+End`);
+    await content(page).pressSequentially('MINE');
     await page.waitForTimeout(1500);
-    await expect(page.locator('#editor')).toHaveValue(/MINE$/);
+    await expect.poll(() => edText(page)).toMatch(/MINE$/);
     expect(await mock<string[]>(page, 'reloadAsked')).toEqual(['README.md']);
   });
 
@@ -271,12 +279,12 @@ test.describe('review fixes', () => {
     await page.keyboard.press(`${mod}+f`);
     await page.locator('#find-input').fill('Markdown');
     await expect(page.locator('#find-count')).toHaveText(/^1 \//);
-    await expect(page.locator('.edit-hit')).toHaveCount(1);
-    await page.locator('#editor').press(`${mod}+Home`);
-    await page.locator('#editor').pressSequentially('xyz ');
+    await expect(page.locator('#editor .cm-selectionBackground').first()).toBeVisible();
+    await content(page).press(`${mod}+Home`);
+    await content(page).pressSequentially('xyz ');
     await page.locator('#find-input').press('Enter');
-    const selected = await page.locator('#editor').evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd));
-    expect(selected.toLowerCase()).toBe('markdown');
+    const [a, b] = await edSel(page);
+    expect((await edText(page)).slice(a, b).toLowerCase()).toBe('markdown');
   });
 
   test('outline click in edit mode reaches headings below long wrapped paragraphs', async ({ page }) => {
@@ -285,8 +293,7 @@ test.describe('review fixes', () => {
     await page.keyboard.press(`${mod}+e`);
     await expect(page.locator('#editor')).toBeVisible();
     await page.locator('#outline').getByRole('button', { name: 'Section 10' }).click();
-    const top = await page.locator('#editor').evaluate((t: HTMLTextAreaElement) => t.scrollTop);
-    expect(top).toBeGreaterThan(2500);
+    await expect.poll(() => edScrollTop(page)).toBeGreaterThan(2500);
     await expect(page.locator('#outline li.active')).toHaveText('Section 10');
   });
 
@@ -300,9 +307,9 @@ test.describe('review fixes', () => {
     expect(text).not.toMatch(/\nCopy\n/);
   });
 
-  test('Ctrl+B on the welcome screen does nothing', async ({ page }) => {
+  test('Ctrl+Shift+L on the welcome screen does nothing', async ({ page }) => {
     await page.goto('/?welcome');
-    await page.keyboard.press(`${mod}+b`);
+    await page.keyboard.press(`${mod}+Shift+L`);
     await page.locator('#recent button', { hasText: 'README.md' }).click();
     await expect(page.locator('#outline')).toBeVisible();
   });
@@ -387,15 +394,14 @@ test.describe('outline size', () => {
 test.describe('edit position', () => {
   const topLineText = (page: Page) =>
     page.evaluate(() => {
-      const ed = document.querySelector<HTMLTextAreaElement>('#editor')!;
-      const line = (window as any).__mdTest.lineAtTop(ed) as number;
-      return ed.value.split('\n')[line];
+      const ed = (window as any).__mdTest.editor;
+      return (ed.getText() as string).split('\n')[ed.lineAtTop() as number];
     });
-  const caretLineText = (page: Page) =>
-    page.locator('#editor').evaluate((ed: HTMLTextAreaElement) => {
-      const before = ed.value.slice(0, ed.selectionStart);
-      return ed.value.split('\n')[before.split('\n').length - 1];
-    });
+  const caretLineText = async (page: Page) => {
+    const [from] = await edSel(page);
+    const text = await edText(page);
+    return text.split('\n')[text.slice(0, from).split('\n').length - 1];
+  };
 
   const openLong = async (page: Page) => {
     await page.goto('/?file=/sample/long.md');
@@ -407,14 +413,14 @@ test.describe('edit position', () => {
     await page.locator('.markdown-body h2', { hasText: 'Section 6' }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
     await page.keyboard.press(`${mod}+e`);
     await expect(page.locator('#editor')).toBeVisible();
-    expect(await topLineText(page)).toBe('## Section 6');
+    await expect.poll(() => topLineText(page)).toBe('## Section 6');
     expect(await caretLineText(page)).toBe('## Section 6');
   });
 
   test('top of document maps to top of editor', async ({ page }) => {
     await page.keyboard.press(`${mod}+e`);
     await expect(page.locator('#editor')).toBeVisible();
-    expect(await page.locator('#editor').evaluate((ed) => ed.scrollTop)).toBe(0);
+    await expect.poll(() => edScrollTop(page)).toBe(0);
   });
 
   test('switching back keeps the position', async ({ page }) => {
@@ -422,6 +428,7 @@ test.describe('edit position', () => {
     await page.keyboard.press(`${mod}+e`);
     await expect(page.locator('#editor')).toBeVisible();
     await page.locator('#outline').getByRole('button', { name: 'Section 8' }).click();
+    await expect.poll(() => topLineText(page)).toBe('## Section 8');
     await page.keyboard.press(`${mod}+e`);
     await expect(page.locator('#viewer')).toBeVisible();
     const offset = await page.evaluate(() => {
