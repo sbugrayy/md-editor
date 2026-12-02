@@ -23,6 +23,7 @@ import {
   setActive,
 } from './view/outline';
 import { clearHighlight, findAll, highlight } from './view/search';
+import { elementForLine, lineAtTop, topSourceLine } from './view/position';
 import { renderRecent } from './view/recent';
 import { isReloadKey, matchShortcut } from './view/shortcuts';
 
@@ -524,21 +525,27 @@ function startApp(platform: Platform): void {
   async function toggle(): Promise<void> {
     if (!doc) return;
     if (mode === 'read') {
-      const ratio = scrollRatio(viewer);
+      // Open the editor at the line that is at the top of the reading view, caret included.
+      const line = viewer.scrollTop < 1 ? 0 : topSourceLine(article, viewer.getBoundingClientRect().top);
       editor.value = doc.body;
       mode = 'edit';
       showMode();
       setHeadings(headingsFromSource(editor.value));
       if (!findbar.hidden) runSearch(false);
-      applyRatio(editor, ratio);
-      editor.focus();
+      const offset = lineToOffset(editor.value, line);
+      editor.scrollTop = line === 0 ? 0 : caretTop(editor, offset);
+      editor.setSelectionRange(offset, offset);
+      editor.focus({ preventScroll: true });
+      updateActiveHeading();
     } else {
-      const ratio = scrollRatio(editor);
+      const line = editor.scrollTop < 1 ? 0 : lineAtTop(editor);
       mode = 'read';
       showMode();
       drawEditHit();
       await render();
-      applyRatio(viewer, ratio);
+      const el = line === 0 ? null : elementForLine(article, line);
+      viewer.scrollTop = el ? viewer.scrollTop + el.getBoundingClientRect().top - viewer.getBoundingClientRect().top : 0;
+      updateActiveHeading();
     }
   }
 
@@ -670,5 +677,7 @@ function startApp(platform: Platform): void {
     checkForUpdate().catch(() => {});
   })();
 }
+
+if (import.meta.env.DEV) (window as unknown as { __mdTest: unknown }).__mdTest = { lineAtTop };
 
 void loadPlatform().then(startApp);

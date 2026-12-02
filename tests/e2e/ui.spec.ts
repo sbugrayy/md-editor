@@ -383,3 +383,51 @@ test.describe('outline size', () => {
     await expect.poll(size).toBe('14.3px');
   });
 });
+
+test.describe('edit position', () => {
+  const topLineText = (page: Page) =>
+    page.evaluate(() => {
+      const ed = document.querySelector<HTMLTextAreaElement>('#editor')!;
+      const line = (window as any).__mdTest.lineAtTop(ed) as number;
+      return ed.value.split('\n')[line];
+    });
+  const caretLineText = (page: Page) =>
+    page.locator('#editor').evaluate((ed: HTMLTextAreaElement) => {
+      const before = ed.value.slice(0, ed.selectionStart);
+      return ed.value.split('\n')[before.split('\n').length - 1];
+    });
+
+  const openLong = async (page: Page) => {
+    await page.goto('/?file=/sample/long.md');
+    await expect(page.locator('.markdown-body h2').first()).toHaveText('Section 1');
+  };
+
+  test('switching to edit keeps the section on screen', async ({ page }) => {
+    await openLong(page);
+    await page.locator('.markdown-body h2', { hasText: 'Section 6' }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    expect(await topLineText(page)).toBe('## Section 6');
+    expect(await caretLineText(page)).toBe('## Section 6');
+  });
+
+  test('top of document maps to top of editor', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    expect(await page.locator('#editor').evaluate((ed) => ed.scrollTop)).toBe(0);
+  });
+
+  test('switching back keeps the position', async ({ page }) => {
+    await openLong(page);
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.locator('#outline').getByRole('button', { name: 'Section 8' }).click();
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    const offset = await page.evaluate(() => {
+      const h = [...document.querySelectorAll('.markdown-body h2')].find((e) => e.textContent === 'Section 8')!;
+      return h.getBoundingClientRect().top - document.querySelector('#viewer')!.getBoundingClientRect().top;
+    });
+    expect(Math.abs(offset)).toBeLessThanOrEqual(40);
+  });
+});
