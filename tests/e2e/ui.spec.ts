@@ -333,7 +333,14 @@ test.describe('update notice', () => {
     prerelease: false,
   };
   const withRelease = async (page: Page, release: unknown) => {
-    await page.addInitScript((r) => localStorage.setItem('mock.latestRelease', JSON.stringify(r)), release);
+    await page.addInitScript((r) => {
+      // Start each test from a clean state, once (a reload keeps what the test did).
+      if (!sessionStorage.getItem('prefs-cleared')) {
+        localStorage.removeItem('md-editor.prefs');
+        sessionStorage.setItem('prefs-cleared', '1');
+      }
+      localStorage.setItem('mock.latestRelease', JSON.stringify(r));
+    }, release);
     await page.goto('/');
     await expect(page.locator('.markdown-body h1')).toBeVisible();
   };
@@ -436,5 +443,116 @@ test.describe('edit position', () => {
       return h.getBoundingClientRect().top - document.querySelector('#viewer')!.getBoundingClientRect().top;
     });
     expect(Math.abs(offset)).toBeLessThanOrEqual(40);
+  });
+});
+
+test.describe('review fixes: positions and update bar', () => {
+
+  test('reading at the bottom opens the editor at the bottom', async ({ page }) => {
+    await page.goto('/?file=/sample/list.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Doc');
+    await page.locator('#viewer').evaluate((v) => (v.scrollTop = v.scrollHeight));
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await expect.poll(() => page.locator('#editor .cm-scroller').evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop)).toBeLessThanOrEqual(2);
+  });
+
+  test('editing at the bottom returns to the bottom of the reading view', async ({ page }) => {
+    await page.goto('/?file=/sample/list.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Doc');
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.locator('#editor .cm-scroller').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await page.waitForTimeout(100);
+    await page.locator('#editor .cm-scroller').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await expect.poll(() => page.locator('#viewer').evaluate((v) => v.scrollHeight - v.clientHeight - v.scrollTop)).toBeLessThanOrEqual(2);
+  });
+
+  test('the middle of a long code block maps to the middle of the code', async ({ page }) => {
+    await page.goto('/?file=/sample/code.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Code');
+    await page.locator('#viewer').evaluate((v) => {
+      const pre = v.querySelector('pre')!;
+      v.scrollTop += pre.getBoundingClientRect().top - v.getBoundingClientRect().top + pre.getBoundingClientRect().height / 2;
+    });
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await expect
+      .poll(async () => {
+        const top = await page.evaluate(() => {
+          const ed = (window as any).__mdTest.editor;
+          return (ed.getText() as string).split('\n')[ed.lineAtTop() as number];
+        });
+        return Math.abs(Number(/^line(\d+)/.exec(top)?.[1] ?? -1) - 150);
+      })
+      .toBeLessThanOrEqual(25);
+  });
+
+  test('the top line is not hidden under the toolbar after switching', async ({ page }) => {
+    await page.goto('/?file=/sample/long.md');
+    await expect(page.locator('.markdown-body h2').first()).toHaveText('Section 1');
+    await page.locator('.markdown-body h2', { hasText: 'Section 6' }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const ed = (window as any).__mdTest.editor;
+          const line = (ed.getText() as string).split('\n').indexOf('## Section 6');
+          return ed.lineTops([line])[0] - ed.scrollTop();
+        }),
+      )
+      .toBeGreaterThanOrEqual(16);
+  });
+
+  test('Download also hides the bar in new windows for a day', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('prefs-cleared')) {
+        localStorage.removeItem('md-editor.prefs');
+        sessionStorage.setItem('prefs-cleared', '1');
+      }
+      localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v9.9.9', draft: false, prerelease: false }));
+    });
+    await page.goto('/');
+    await page.locator('#update-download').click();
+    await page.reload();
+    await expect(page.locator('.markdown-body h1')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page.locator('#update-bar')).toBeHidden();
+  });
+
+  test('Later in one window hides the bar in the others', async ({ page, context }) => {
+    await context.addInitScript(() => {
+      if (!sessionStorage.getItem('prefs-cleared')) {
+        localStorage.removeItem('md-editor.prefs');
+        sessionStorage.setItem('prefs-cleared', '1');
+      }
+      localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v9.9.9', draft: false, prerelease: false }));
+    });
+    await page.goto('/');
+    await expect(page.locator('#update-bar')).toBeVisible();
+    const other = await context.newPage();
+    await other.goto('/');
+    await expect(other.locator('#update-bar')).toBeVisible();
+    await page.locator('#update-later').click();
+    await expect(other.locator('#update-bar')).toBeHidden();
+  });
+
+  test('the divider ignores right clicks and works with arrow keys', async ({ page }) => {
+    const width = () => page.locator('#outline').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const box = (await page.locator('#outline-resizer').boundingBox())!;
+    await page.mouse.move(box.x + 3, box.y + 200);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(box.x + 103, box.y + 200, { steps: 4 });
+    await page.mouse.up({ button: 'right' });
+    expect(await width()).toBe(240);
+    await page.locator('#outline-resizer').focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await width()).toBe(256);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    expect(await width()).toBe(224);
   });
 });

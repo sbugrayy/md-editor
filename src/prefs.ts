@@ -1,4 +1,4 @@
-import { DEFAULT_UPDATE_STATE, type UpdateState } from './update';
+import { DEFAULT_UPDATE_STATE, RELEASE_PAGE_PREFIX, type UpdateState } from './update';
 
 /** Per-user preferences shared by all windows (stored in the web view's localStorage). */
 
@@ -32,7 +32,7 @@ export function loadPrefs(storage: Pick<Storage, 'getItem'> | null): Prefs {
       : [],
     update: readUpdate(o.update),
     outlineWidth:
-      typeof o.outlineWidth === 'number' && o.outlineWidth >= 160 && o.outlineWidth <= 1600
+      typeof o.outlineWidth === 'number' && o.outlineWidth >= 160 && o.outlineWidth <= 4000
         ? o.outlineWidth
         : DEFAULT_PREFS.outlineWidth,
   };
@@ -47,7 +47,10 @@ function readUpdate(v: unknown): UpdateState {
   const snoozed = o.snoozed as Record<string, unknown> | null | undefined;
   return {
     lastCheck: isNum(o.lastCheck) ? o.lastCheck : 0,
-    latest: latest && isStr(latest.version) && isStr(latest.url) ? { version: latest.version, url: latest.url } : null,
+    latest:
+      latest && isStr(latest.version) && isStr(latest.url) && latest.url.startsWith(RELEASE_PAGE_PREFIX)
+        ? { version: latest.version, url: latest.url }
+        : null,
     snoozed: snoozed && isStr(snoozed.version) && isNum(snoozed.until) ? { version: snoozed.version, until: snoozed.until } : null,
   };
 }

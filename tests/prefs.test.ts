@@ -77,11 +77,24 @@ describe('outline width in prefs', () => {
   it('outlineWidth defaults to 240 and rejects junk', () => {
     const s = memory();
     expect(loadPrefs(s).outlineWidth).toBe(240);
-    for (const bad of ['wide', -5, 99999, null]) {
+    for (const bad of ['wide', -5, 99999, 100, null]) {
       s.setItem('md-editor.prefs', JSON.stringify({ outlineWidth: bad }));
       expect(loadPrefs(s).outlineWidth).toBe(240);
     }
     s.setItem('md-editor.prefs', JSON.stringify({ outlineWidth: 333 }));
     expect(loadPrefs(s).outlineWidth).toBe(333);
+  });
+});
+
+describe('review fixes: prefs', () => {
+  it('drops a saved release URL that is not an md-editor release page', () => {
+    const s = memory();
+    s.setItem('md-editor.prefs', JSON.stringify({ update: { lastCheck: 1, latest: { version: '9.9.9', url: 'https://evil.example/x' }, snoozed: null } }));
+    expect(loadPrefs(s).update.latest).toBeNull();
+  });
+  it('keeps wide outline widths on very wide screens', () => {
+    const s = memory();
+    s.setItem('md-editor.prefs', JSON.stringify({ outlineWidth: 2000 }));
+    expect(loadPrefs(s).outlineWidth).toBe(2000);
   });
 });

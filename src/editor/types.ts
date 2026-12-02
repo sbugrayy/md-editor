@@ -11,6 +11,9 @@ export interface LiveEditor {
   /** Content-space tops (px) of the given 0-based lines. */
   lineTops(lines: number[]): number[];
   scrollTop(): number;
+  scrollToBottom(): void;
+  /** Scrolled all the way down (and not a document that fits on screen). */
+  atBottom(): boolean;
   viewportHeight(): number;
   select(from: number, to: number, center?: boolean): void;
   selectedText(): string;

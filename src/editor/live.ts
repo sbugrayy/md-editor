@@ -124,6 +124,18 @@ class CodeMirrorEditor implements LiveEditor {
     return this.view.scrollDOM.scrollTop;
   }
 
+  scrollToBottom(): void {
+    const el = this.view.scrollDOM;
+    el.scrollTop = el.scrollHeight;
+    // Heights below were estimates until now; settle on the real bottom next frame.
+    requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+  }
+
+  atBottom(): boolean {
+    const el = this.view.scrollDOM;
+    return el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+  }
+
   viewportHeight(): number {
     return this.view.scrollDOM.clientHeight;
   }
