@@ -29,19 +29,46 @@ export function oversized(files, limit = LIMIT_BYTES) {
   return files.filter((f) => f.size > limit);
 }
 
-/** Markdown size table for release assets (by name); `.exe` assets count as installers. */
-export function releaseNotesTable(assets, limit = LIMIT_BYTES) {
+/** Which system each installer is for, in the order they are listed. */
+const SYSTEMS = [
+  { test: /-setup\.exe$/i, label: '🪟 Windows 10/11 — installer' },
+  { test: /\.msi$/i, label: '🪟 Windows 10/11 — MSI' },
+  { test: /_aarch64\.dmg$/i, label: '🍎 macOS — Apple Silicon (M1 and newer)' },
+  { test: /_x64\.dmg$/i, label: '🍎 macOS — Intel' },
+  { test: /\.deb$/i, label: '🐧 Linux — Ubuntu, Debian, Mint (.deb)' },
+  { test: /\.rpm$/i, label: '🐧 Linux — Fedora, openSUSE (.rpm)' },
+];
+
+/**
+ * The "Download" table for release notes: one row per installer, labelled with its system,
+ * linked to the release download and showing its size. `.exe` assets count as installers.
+ */
+export function downloadTable(assets, repo, tag, limit = LIMIT_BYTES) {
   const installers = assets.filter((a) => INSTALLER_EXTS.includes(extname(a.name).toLowerCase()));
-  const rows = installers.map(
-    (a) => `| ${a.name} | ${(a.size / 1_000_000).toFixed(2)} MB | ${a.size > limit ? '❌ over budget' : '✅'} |`,
-  );
-  const table = ['| Installer | Size | Budget (10 MB) |', '|---|---:|---|', ...rows].join('\n');
+  const rank = (a) => {
+    const i = SYSTEMS.findIndex((s) => s.test.test(a.name));
+    return i === -1 ? SYSTEMS.length : i;
+  };
+  const rows = [...installers]
+    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+    .map((a) => {
+      const label = SYSTEMS[rank(a)]?.label ?? 'Other';
+      const url = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(a.name)}`;
+      const size = `${(a.size / 1_000_000).toFixed(2)} MB${a.size > limit ? ' ⚠️ over the 10 MB budget' : ''}`;
+      return `| ${label} | [${a.name}](${url}) | ${size} |`;
+    });
+  const table = ['| System | File | Size |', '|---|---|---:|', ...rows].join('\n');
   return { table, over: oversized(installers, limit).map((a) => a.name), count: installers.length };
 }
 
-/** `--release-assets <file.json>`: prints the table for a release's assets; fails if any is over budget. */
-function releaseMain(jsonFile) {
-  const { table, over, count } = releaseNotesTable(JSON.parse(readFileSync(jsonFile, 'utf8')));
+/**
+ * `--release-assets <file.json> --repo <owner/name> --tag <tag>`: prints the download table for a
+ * release's assets; fails if there are none or any is over budget.
+ */
+function releaseMain(args) {
+  const opt = (name) => args[args.indexOf(name) + 1];
+  const assets = JSON.parse(readFileSync(args[0], 'utf8'));
+  const { table, over, count } = downloadTable(assets, opt('--repo'), opt('--tag'));
   console.log(table);
   if (count === 0 || over.length > 0) {
     console.error(count === 0 ? 'No installers in the release' : `Over budget: ${over.join(', ')}`);
@@ -67,6 +94,6 @@ function main(dir) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  if (process.argv[2] === '--release-assets') releaseMain(process.argv[3]);
+  if (process.argv[2] === '--release-assets') releaseMain(process.argv.slice(3));
   else main(process.argv[2] ?? 'src-tauri/target');
 }
