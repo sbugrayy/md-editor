@@ -35,7 +35,7 @@ Use a test folder containing:
 | 23 | Terminal: `cd` into the test folder and run `md-editor notes.md` | Opens with images showing |
 | 24 | A document with `<form action="https://example.com"><button>Go</button></form>` | No form or button is shown; the window never navigates away |
 | 25 | Open a long document; scroll | Outline on the left highlights the section being read; clicking a heading jumps to it |
-| 26 | `Ctrl/Cmd+B`, restart the app | Outline hidden and still hidden after restart; `Ctrl/Cmd+B` shows it again |
+| 26 | `Ctrl/Cmd+Shift+L`, restart the app | Outline hidden and still hidden after restart; `Ctrl/Cmd+Shift+L` shows it again |
 | 27 | Edit mode, click a heading in the outline | Caret moves to that heading's line |
 | 28 | Narrow the window below ~720 px | Outline closes; ☰ opens it over the text and it closes after a pick |
 | 29 | `Ctrl/Cmd+F`, search `istanbul` in a document with `İstanbul` and `ISTANBUL` | Both found; counter shows `1 / 2`; Enter / Shift+Enter cycle; Esc closes and removes highlights |
@@ -55,3 +55,13 @@ Use a test folder containing:
 | 43 | Drag the line between outline and document; restart; double-click the line | Width follows the mouse (160 px to half the window), is remembered, and resets to 240 px |
 | 44 | `Ctrl/Cmd+=` with the outline open | Outline text grows with the document text |
 | 45 | Scroll to the middle of a long document, `Ctrl/Cmd+E`, then `Ctrl/Cmd+E` again | Editor opens at the same section with the caret there; going back shows the same section |
+| 46 | `Ctrl/Cmd+E` on the sample document | Editor looks like the reading view: big headings, bold, links; `#`/`**` appear only on the line/word with the cursor |
+| 47 | In the editor, look at the image, table, math and diagram; click the table and the diagram | Rendered in place; clicking one shows its Markdown for editing, moving away renders it again |
+| 48 | Click a task box in the editor | `[ ]` ↔ `[x]` changes in the text; title shows `• ` |
+| 49 | Select a word, `Ctrl/Cmd+B`, then `Ctrl/Cmd+B` again | Word becomes `**bold**`, then plain again; the outline does not toggle |
+| 50 | `Ctrl/Cmd+I`, `Ctrl/Cmd+K`, ``Ctrl/Cmd+` `` | Italic, a `[text](url)` link with `url` selected, inline code |
+| 51 | `Ctrl/Cmd+/` or the Source button | Every Markdown mark visible in a plain monospace view; again to return |
+| 52 | Type, `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` | Undo and redo work; after a reload from disk, undo doesn't bring back the old text |
+| 53 | `Ctrl/Cmd`+click a link in the editor | Web links open in the browser, `.md` links in a new window |
+| 54 | Edit one word in a file under git, save, `git diff` | Only that line changed |
+| 55 | Open a 5,000-line Markdown file in the editor and type | No noticeable delay |

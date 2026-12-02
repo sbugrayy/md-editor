@@ -366,7 +366,7 @@ test.describe('update notice', () => {
   });
 
   test('no bar when already up to date', async ({ page }) => {
-    await withRelease(page, { ...newer, tag_name: 'v0.2.0' });
+    await withRelease(page, { ...newer, tag_name: 'v0.3.0' });
     await page.waitForTimeout(300);
     await expect(page.locator('#update-bar')).toBeHidden();
   });
