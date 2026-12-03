@@ -97,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Add installer sizes to the draft release notes
+      - name: Add the download table to the draft release notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
@@ -114,12 +114,12 @@ jobs:
 
           jq '[.assets[] | select(.name | endswith(".app.tar.gz") | not) | {name, size}]' release.json > assets.json
           set +e
-          node scripts/check-size.mjs --release-assets assets.json > table.md
+          node scripts/check-size.mjs --release-assets assets.json --repo "$REPO" --tag "$TAG" > table.md
           status=$?
           set -e
-          # Rebuild the notes so a re-run replaces the size table instead of adding a second one.
-          jq -r '(.body // "") | split("\n\n## Installer sizes")[0] | sub("\\s+$"; "")' release.json > body.md
-          printf '\n\n## Installer sizes\n\n' >> body.md
+          # Rebuild the notes so a re-run replaces the table instead of adding a second one.
+          jq -r '(.body // "") | split("\n\n## Download")[0] | split("\n\n## Installer sizes")[0] | sub("\\s+$"; "")' release.json > body.md
+          printf '\n\n## Download\n\n' >> body.md
           cat table.md >> body.md
           # Send tag_name too: editing a draft without it detaches the draft from its tag.
           gh api -X PATCH "repos/$REPO/releases/$id" -f tag_name="$TAG" -F body=@body.md > /dev/null
