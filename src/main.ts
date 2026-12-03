@@ -5,10 +5,10 @@ import { FileWatcher } from './document/watch';
 import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs } from './prefs';
 import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markdown/mermaid';
 import { renderMarkdown } from './markdown/render';
+import type { LiveEditor } from './editor/types';
 import type { Platform } from './platform/types';
 import { applyLocale, strings } from './strings';
 import { needsCheck, parseLatestRelease, SNOOZE_MS, updateToShow } from './update';
-import { caretTop, textBoxes } from './view/caret';
 import { addCopyButtons, copyText } from './view/codecopy';
 import { rewriteLocalImages } from './view/images';
 import { classifyLink, findAnchor } from './view/links';
@@ -18,12 +18,11 @@ import {
   type Heading,
   headingsFromDom,
   headingsFromSource,
-  lineToOffset,
   renderOutline,
   setActive,
 } from './view/outline';
 import { clearHighlight, findAll, highlight } from './view/search';
-import { elementForLine, lineAtTop, pixelOffsetForLine, topSourceLine } from './view/position';
+import { elementForLine, pixelOffsetForLine, topSourceLine } from './view/position';
 import { renderRecent } from './view/recent';
 import { isReloadKey, matchShortcut } from './view/shortcuts';
 
@@ -52,10 +51,13 @@ const isMarkdownPath = (p: string) => /\.(md|markdown)$/i.test(p);
 function startApp(platform: Platform): void {
   applyLocale(navigator.language, platform.isMac);
   const toggleBtn = $<HTMLButtonElement>('#toggle');
+  const sourceBtn = $<HTMLButtonElement>('#source');
   const welcome = $('#welcome');
   const viewer = $('#viewer');
   const article = $('.markdown-body');
-  const editor = $<HTMLTextAreaElement>('#editor');
+  const editorHost = $('#editor');
+  /** The live editor, created the first time the user switches to edit mode. */
+  let live: LiveEditor | null = null;
   const outlineNav = $('#outline');
   const outlineList = $('#outline ul');
   const outlineBtn = $<HTMLButtonElement>('#outline-toggle');
@@ -78,6 +80,8 @@ function startApp(platform: Platform): void {
     persist({ zoom: stepZoom(prefs.zoom, dir) });
     editTops = null;
     applyZoom();
+    live?.remeasure();
+    requestAnimationFrame(() => live?.remeasure()); // once the new size is laid out
     scheduleSpy();
   }
   applyZoom();
@@ -116,7 +120,10 @@ function startApp(platform: Platform): void {
     welcome.hidden = hasDoc;
     toggleBtn.hidden = !hasDoc;
     viewer.hidden = !hasDoc || mode !== 'read';
-    editor.hidden = !hasDoc || mode !== 'edit';
+    editorHost.hidden = !hasDoc || mode !== 'edit';
+    sourceBtn.hidden = !hasDoc || mode !== 'edit';
+    sourceBtn.textContent = strings.sourceView;
+    sourceBtn.title = strings.sourceViewTooltip;
     toggleBtn.textContent = mode === 'read' ? strings.edit : strings.preview;
     toggleBtn.title = mode === 'read' ? strings.editTooltip : strings.previewTooltip;
     updateOutlineVisibility();
@@ -155,10 +162,11 @@ function startApp(platform: Platform): void {
     updateActiveHeading();
   }
 
-  /** Content-space tops of the outline headings in the editor (cached; wrapped lines count). */
+  /** Content-space tops of the outline headings in the editor (cached until text or layout changes). */
   let editTops: number[] | null = null;
   function headingTopsInEditor(): number[] {
-    if (!editTops) editTops = headings.map((h) => caretTop(editor, lineToOffset(editor.value, h.line ?? 0)));
+    // Not cached: the editor refines line heights as it scrolls, and cached tops drift.
+    editTops = live ? live.lineTops(headings.map((h) => h.line ?? 0)) : [];
     return editTops;
   }
 
@@ -167,11 +175,9 @@ function startApp(platform: Platform): void {
     setActive(outlineList, index);
     if (mode === 'read') {
       article.querySelectorAll('h1, h2, h3')[index]?.scrollIntoView({ block: 'start' });
-    } else if (h.line !== undefined) {
-      const offset = lineToOffset(editor.value, h.line);
-      editor.focus();
-      editor.setSelectionRange(offset, offset);
-      editor.scrollTop = Math.max(0, (headingTopsInEditor()[index] ?? 0) - 24);
+    } else if (h.line !== undefined && live) {
+      live.scrollToLine(h.line, { caret: true, margin: 24 });
+      live.focus();
     }
     if (isNarrow()) {
       overlayOpen = false;
@@ -181,8 +187,8 @@ function startApp(platform: Platform): void {
 
   function updateActiveHeading(): void {
     if (outlineNav.hidden || Date.now() < spyPausedUntil) return;
-    const scroller = mode === 'read' ? viewer : editor;
-    if (scroller.scrollTop < 1) {
+    const scrollTop = mode === 'read' ? viewer.scrollTop : (live?.scrollTop() ?? 0);
+    if (scrollTop < 1) {
       setActive(outlineList, headings.length ? 0 : -1); // at the very top the first heading is current
       return;
     }
@@ -191,8 +197,8 @@ function startApp(platform: Platform): void {
       const tops = [...article.querySelectorAll('h1, h2, h3')].map((el) => el.getBoundingClientRect().top - base);
       setActive(outlineList, activeIndex(tops, viewer.clientHeight * 0.3));
     } else {
-      const tops = headingTopsInEditor().map((t) => t - editor.scrollTop);
-      setActive(outlineList, activeIndex(tops, editor.clientHeight * 0.3));
+      const tops = headingTopsInEditor().map((t) => t - scrollTop);
+      setActive(outlineList, activeIndex(tops, (live?.viewportHeight() ?? 0) * 0.3));
     }
   }
 
@@ -205,7 +211,6 @@ function startApp(platform: Platform): void {
     });
   };
   viewer.addEventListener('scroll', scheduleSpy);
-  editor.addEventListener('scroll', scheduleSpy);
   window.addEventListener('resize', () => {
     editTops = null;
     updateOutlineVisibility();
@@ -239,47 +244,19 @@ function startApp(platform: Platform): void {
       marks.forEach((m, i) => m.classList.toggle('current', i === current));
       if (scroll) marks[current].scrollIntoView({ block: 'center' });
     } else {
+      // The editor draws its selection even while the find box has focus.
       const start = textHits[current];
-      editor.setSelectionRange(start, start + findInput.value.length);
-      if (scroll) editor.scrollTop = Math.max(0, caretTop(editor, start) - editor.clientHeight / 2);
-      drawEditHit();
+      live?.select(start, start + findInput.value.length, scroll);
     }
   }
-
-  /** The editor's selection isn't drawn while the find box has focus, so draw the match ourselves. */
-  const editHits = $('#edit-hits');
-  function drawEditHit(): void {
-    const show = mode === 'edit' && !findbar.hidden && textHits.length > 0;
-    if (!show) {
-      editHits.replaceChildren();
-      return;
-    }
-    const start = textHits[current];
-    const boxes = textBoxes(editor, start, start + findInput.value.length);
-    editHits.replaceChildren(
-      ...boxes.map((b) => {
-        const el = document.createElement('div');
-        el.className = 'edit-hit';
-        Object.assign(el.style, {
-          top: `${b.top - editor.scrollTop}px`,
-          left: `${b.left - editor.scrollLeft}px`,
-          width: `${b.width}px`,
-          height: `${b.height}px`,
-        });
-        return el;
-      }),
-    );
-  }
-  editor.addEventListener('scroll', () => drawEditHit());
 
   /** Recount matches after the text changed, without moving the caret. */
   function refreshEditHits(): void {
     if (findbar.hidden || mode !== 'edit') return;
-    textHits = findAll(editor.value, findInput.value);
+    textHits = findAll(live?.getText() ?? '', findInput.value);
     current = Math.min(current, Math.max(0, textHits.length - 1));
     const n = textHits.length;
     findCount.textContent = !findInput.value ? '' : n === 0 ? strings.noMatches : `${current + 1} / ${n}`;
-    drawEditHit();
   }
 
   function runSearch(scroll = true): void {
@@ -287,11 +264,10 @@ function startApp(platform: Platform): void {
     marks = [];
     textHits = [];
     current = 0;
-    drawEditHit();
     if (findbar.hidden) return;
     const q = findInput.value;
     if (mode === 'read') marks = highlight(article, q);
-    else textHits = findAll(editor.value, q);
+    else textHits = findAll(live?.getText() ?? '', q);
     showCurrent(scroll);
   }
 
@@ -306,7 +282,7 @@ function startApp(platform: Platform): void {
     if (!doc) return;
     findLabels();
     findbar.hidden = false;
-    const selected = mode === 'edit' ? editor.value.slice(editor.selectionStart, editor.selectionEnd) : '';
+    const selected = mode === 'edit' ? (live?.selectedText() ?? '') : '';
     if (selected && !selected.includes('\n')) findInput.value = selected;
     findInput.focus();
     findInput.select();
@@ -318,8 +294,7 @@ function startApp(platform: Platform): void {
     clearHighlight(article);
     marks = [];
     textHits = [];
-    drawEditHit();
-    if (mode === 'edit') editor.focus();
+    if (mode === 'edit') live?.focus();
   }
 
   let findTimer = 0;
@@ -397,7 +372,7 @@ function startApp(platform: Platform): void {
   let sourceTimer = 0;
   function refreshSourceHeadings(): void {
     clearTimeout(sourceTimer);
-    sourceTimer = window.setTimeout(() => setHeadings(headingsFromSource(editor.value)), 300);
+    sourceTimer = window.setTimeout(() => setHeadings(headingsFromSource(live?.getText() ?? '')), 300);
   }
 
   async function render(): Promise<void> {
@@ -448,12 +423,10 @@ function startApp(platform: Platform): void {
       await render();
       applyRatio(viewer, ratio);
     } else {
-      const { selectionStart, selectionEnd, scrollTop } = editor;
       doc.load(doc.path, raw);
-      editor.value = doc.body;
-      editor.setSelectionRange(Math.min(selectionStart, editor.value.length), Math.min(selectionEnd, editor.value.length));
-      editor.scrollTop = scrollTop;
-      setHeadings(headingsFromSource(editor.value));
+      live?.setText(doc.body); // keeps selection (clamped) and scroll; history starts over
+      setHeadings(headingsFromSource(doc.body));
+      refreshEditHits(); // find offsets refer to the old text
     }
     updateTitle();
   }
@@ -534,30 +507,70 @@ function startApp(platform: Platform): void {
     el.scrollTop = ratio * (el.scrollHeight - el.clientHeight);
   }
 
+  let editorLoading: Promise<LiveEditor> | null = null;
+  /** The editor, loaded once (two quick Ctrl+E presses must not create two). */
+  function ensureEditor(): Promise<LiveEditor> {
+    editorLoading ??= loadEditor();
+    return editorLoading;
+  }
+
+  async function loadEditor(): Promise<LiveEditor> {
+    const { createLiveEditor } = await import('./editor/live');
+    const ed = createLiveEditor(editorHost, {
+      imageUrl: platform.imageUrl,
+      docPath: () => doc?.path ?? null,
+      openLink: (href) => openHref(href),
+    });
+    ed.onChange((text) => {
+      doc?.setBody(text);
+      updateTitle();
+      editTops = null;
+      refreshSourceHeadings();
+      refreshEditHits();
+    });
+    ed.onScroll(scheduleSpy);
+    ed.onSourceModeChange((on) => sourceBtn.setAttribute('aria-pressed', String(on)));
+    live = ed;
+    if (import.meta.env.DEV) (window as unknown as { __mdTest: { editor: LiveEditor } }).__mdTest.editor = ed;
+    return ed;
+  }
+
+  let opening = false;
   async function toggle(): Promise<void> {
+    if (!doc || opening) return; // ignore presses while the editor is opening
+    opening = mode === 'read';
+    try {
+      await switchMode();
+    } finally {
+      opening = false;
+    }
+  }
+
+  async function switchMode(): Promise<void> {
     if (!doc) return;
     if (mode === 'read') {
       // Open the editor at the line that is at the top of the reading view, caret included.
       const line = viewer.scrollTop < 1 ? 0 : topSourceLine(article, viewer.getBoundingClientRect().top);
       const atBottom = isAtBottom(viewer);
-      editor.value = doc.body;
+      const ed = await ensureEditor();
       mode = 'edit';
-      showMode();
-      setHeadings(headingsFromSource(editor.value));
+      showMode(); // visible first, so the editor can measure its lines
+      // Same text as last time: keep the editor's undo history.
+      if (ed.getText() !== doc.body) ed.setText(doc.body);
+      else ed.remeasure();
+      setHeadings(headingsFromSource(doc.body));
       if (!findbar.hidden) runSearch(false);
-      const offset = lineToOffset(editor.value, line);
+      await new Promise(requestAnimationFrame);
       // Leave a little room above the line so the toolbar buttons don't cover it.
-      editor.scrollTop = line === 0 ? 0 : caretTop(editor, offset) - 24;
-      if (atBottom) editor.scrollTop = editor.scrollHeight;
-      editor.setSelectionRange(offset, offset);
-      editor.focus({ preventScroll: true });
+      ed.scrollToLine(line, { caret: true, margin: 24 });
+      if (atBottom) ed.scrollToBottom();
+      ed.focus();
       updateActiveHeading();
     } else {
-      const atBottom = isAtBottom(editor);
-      const line = editor.scrollTop < 1 ? 0 : lineAtTop(editor);
+      const atBottom = !!live && live.atBottom();
+      const line = !live || live.scrollTop() < 1 ? 0 : live.lineAtTop();
       mode = 'read';
       showMode();
-      drawEditHit();
       await render();
       const el = line === 0 ? null : elementForLine(article, line);
       viewer.scrollTop = el
@@ -574,15 +587,11 @@ function startApp(platform: Platform): void {
   }
 
   toggleBtn.addEventListener('click', () => void toggle());
-  $('#open').addEventListener('click', () => void pickAndOpen());
-
-  editor.addEventListener('input', () => {
-    doc?.setBody(editor.value);
-    updateTitle();
-    editTops = null;
-    refreshSourceHeadings();
-    refreshEditHits();
+  sourceBtn.addEventListener('click', () => {
+    live?.setSourceMode(!live.isSourceMode());
+    live?.focus();
   });
+  $('#open').addEventListener('click', () => void pickAndOpen());
 
   window.addEventListener('keydown', (e) => {
     // A reload would silently drop unsaved edits and the open document.
@@ -590,6 +599,7 @@ function startApp(platform: Platform): void {
       e.preventDefault();
       return;
     }
+    if (e.defaultPrevented) return; // the editor already handled it (e.g. Ctrl+B = bold)
     const shortcut = matchShortcut(e, platform.isMac);
     if (!shortcut) return;
     e.preventDefault();
@@ -604,14 +614,18 @@ function startApp(platform: Platform): void {
     else if (shortcut === 'zoomReset') zoom(0);
   });
 
+  function openHref(href: string): void {
+    const action = classifyLink(href, doc?.path ?? null);
+    if (action.kind === 'external') platform.openUrl(action.url).catch(reportError);
+    else if (action.kind === 'anchor') findAnchor(article, action.id)?.scrollIntoView();
+    else if (action.kind === 'markdown') platform.openWindow(action.path).catch(reportError);
+  }
+
   article.addEventListener('click', (e) => {
     const a = (e.target as Element).closest('a[href]');
     if (!a) return;
     e.preventDefault();
-    const action = classifyLink(a.getAttribute('href') ?? '', doc?.path ?? null);
-    if (action.kind === 'external') platform.openUrl(action.url).catch(reportError);
-    else if (action.kind === 'anchor') findAnchor(article, action.id)?.scrollIntoView();
-    else if (action.kind === 'markdown') platform.openWindow(action.path).catch(reportError);
+    openHref(a.getAttribute('href') ?? '');
   });
 
   function reportError(e: unknown): void {
@@ -620,7 +634,7 @@ function startApp(platform: Platform): void {
 
   // The web view's own context menu offers Reload; keep it only for text editing.
   window.addEventListener('contextmenu', (e) => {
-    if (e.target !== editor) e.preventDefault();
+    if (!(e.target as Element).closest?.('#editor')) e.preventDefault();
   });
 
   window.addEventListener('beforeunload', (e) => {
@@ -714,6 +728,6 @@ function startApp(platform: Platform): void {
   })();
 }
 
-if (import.meta.env.DEV) (window as unknown as { __mdTest: unknown }).__mdTest = { lineAtTop, caretTop };
+if (import.meta.env.DEV) (window as unknown as { __mdTest: unknown }).__mdTest = { editor: null };
 
 void loadPlatform().then(startApp);

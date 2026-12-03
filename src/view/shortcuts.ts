@@ -23,7 +23,6 @@ const KEYS: Record<string, Shortcut> = {
   o: 'open',
   w: 'close',
   f: 'find',
-  b: 'outline',
   '=': 'zoomIn',
   '+': 'zoomIn',
   '-': 'zoomOut',
@@ -32,6 +31,8 @@ const KEYS: Record<string, Shortcut> = {
 
 /** Shift is part of typing '+' on many keyboards, so zoom-in accepts it. */
 const SHIFT_OK = new Set(['=', '+']);
+/** Shortcuts that need Shift (Ctrl/Cmd+Shift+key). */
+const WITH_SHIFT: Record<string, Shortcut> = { l: 'outline' };
 
 /** Keys that would reload the web view (and silently drop unsaved edits). */
 export function isReloadKey(e: KeyLike): boolean {
@@ -42,6 +43,8 @@ export function isReloadKey(e: KeyLike): boolean {
 export function matchShortcut(e: KeyLike, isMac: boolean): Shortcut | null {
   const primary = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   const key = e.key.toLowerCase();
-  if (!primary || e.altKey || (e.shiftKey && !SHIFT_OK.has(key))) return null;
+  if (!primary || e.altKey) return null;
+  if (e.shiftKey && WITH_SHIFT[key]) return WITH_SHIFT[key];
+  if (e.shiftKey && !SHIFT_OK.has(key)) return null;
   return KEYS[key] ?? null;
 }

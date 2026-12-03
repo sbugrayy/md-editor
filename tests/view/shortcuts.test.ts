@@ -30,9 +30,8 @@ describe('isReloadKey', async () => {
 });
 
 describe('reading shortcuts', () => {
-  it('Ctrl+F is find, Ctrl+B is outline', () => {
+  it('Ctrl+F is find', () => {
     expect(matchShortcut(key('f', { ctrlKey: true }), false)).toBe('find');
-    expect(matchShortcut(key('B', { metaKey: true }), true)).toBe('outline');
   });
   it("Ctrl+= and Ctrl+Shift+= ('+') zoom in", () => {
     expect(matchShortcut(key('=', { ctrlKey: true }), false)).toBe('zoomIn');
@@ -43,4 +42,14 @@ describe('reading shortcuts', () => {
     expect(matchShortcut(key('0', { ctrlKey: true }), false)).toBe('zoomReset');
   });
   it('Ctrl+Shift+F is null', () => expect(matchShortcut(key('f', { ctrlKey: true, shiftKey: true }), false)).toBeNull());
+});
+
+describe('live editor shortcuts', () => {
+  it('Ctrl+Shift+L toggles the outline', () => {
+    expect(matchShortcut(key('L', { ctrlKey: true, shiftKey: true }), false)).toBe('outline');
+    expect(matchShortcut(key('l', { metaKey: true, shiftKey: true }), true)).toBe('outline');
+  });
+  it('Ctrl+B is no longer global', () => {
+    expect(matchShortcut(key('b', { ctrlKey: true }), false)).toBeNull();
+  });
 });

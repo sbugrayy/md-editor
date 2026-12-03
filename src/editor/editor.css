@@ -1,0 +1,68 @@
+/* Live editor (CodeMirror). Sizes follow the reading view (markdown.css) and text zoom. */
+.editor .cm-md .cm-scroller {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+  font-size: calc(16px * var(--doc-zoom, 1));
+  line-height: 1.6;
+}
+/* Source view: plain monospace text with every mark visible. */
+.editor .cm-md:not(.cm-live) .cm-scroller {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: calc(14px * var(--doc-zoom, 1));
+}
+
+.cm-live .cm-h1 { font-size: 2em; font-weight: 600; line-height: 1.25; padding: 0.35em 0 0.3em !important; border-bottom: 1px solid var(--border); }
+.cm-live .cm-h2 { font-size: 1.5em; font-weight: 600; line-height: 1.25; padding: 0.3em 0 0.25em !important; border-bottom: 1px solid var(--border); }
+.cm-live .cm-h3 { font-size: 1.25em; font-weight: 600; line-height: 1.25; padding-top: 0.3em !important; }
+.cm-live .cm-h4 { font-size: 1em; font-weight: 600; }
+.cm-live .cm-h5 { font-size: 0.875em; font-weight: 600; }
+.cm-live .cm-h6 { font-size: 0.85em; font-weight: 600; color: var(--muted); }
+.cm-live .cm-setext-mark { color: var(--muted); }
+
+.cm-live .cm-strong { font-weight: 600; }
+.cm-live .cm-em { font-style: italic; }
+.cm-live .cm-strike { text-decoration: line-through; }
+.cm-live .cm-inline-code {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 85%;
+  padding: 0.15em 0.3em;
+  background: var(--inline-code-bg);
+  border-radius: 5px;
+}
+.cm-live .cm-link-text { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.cm-live .cm-list-mark { color: var(--muted); }
+
+.cm-live .cm-quote { border-left: 0.25em solid var(--border); padding-left: 1em !important; color: var(--quote); }
+
+.cm-live .cm-codeblock {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 85%;
+  background: var(--code-bg);
+  padding: 0 1em !important;
+}
+.cm-live .cm-frontmatter {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 85%;
+  color: var(--muted);
+}
+
+.cm-live .cm-hr-hidden { color: transparent; position: relative; }
+.cm-live .cm-hr-hidden::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0.25em;
+  background: var(--border);
+}
+
+/* Widgets */
+.cm-live .cm-image-widget { max-width: 100%; height: auto; vertical-align: middle; border-radius: 4px; }
+.cm-live .cm-math-block { display: block; text-align: center; padding: 6px 0; overflow-x: auto; cursor: text; }
+.cm-live .cm-mermaid-widget { text-align: center; padding: 8px 0; cursor: text; }
+.cm-live .cm-mermaid-widget svg { max-width: 100%; height: auto; }
+.cm-live .cm-table-widget { padding: 4px 0; cursor: text; font-size: 1em; }
+/* Widgets hold normal HTML: the editor's pre-wrap would show the line breaks between their tags. */
+.cm-live .cm-table-widget, .cm-live .cm-mermaid-widget, .cm-live .cm-math-widget { white-space: normal; }
+.cm-live .cm-table-widget table { margin: 0; }
+.cm-live .cm-task-box { margin: 0 0.35em 0.2em 0; vertical-align: middle; cursor: pointer; }

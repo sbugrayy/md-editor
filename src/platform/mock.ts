@@ -88,6 +88,12 @@ const LIST =
 const CODE =
   '# Code\n\nIntro.\n\n```js\n' + Array.from({ length: 300 }, (_, i) => `line${i}();`).join('\n') + '\n```\n\nEnd.\n';
 
+const SHORT = 'Intro\n\n# T\n\nsee [ok](https://example.com/)\n\nother\n\nlast line\n';
+
+const BIG = Array.from({ length: 1000 }, (_, i) => `## Heading ${i}\n\nSome **bold** text.\n`).join('\n');
+
+const TABLE_LINK = '# Links\n\n| Doc | Web |\n|---|---|\n| [other](docs/other.md) | [web](https://example.com/) |\n\nAfter.\n';
+
 interface MockState {
   readDelayMs: number;
   errors: string[];
@@ -100,7 +106,7 @@ interface MockState {
 }
 
 export function createMockPlatform(): Platform {
-  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE, '/sample/long.md': LONG, '/sample/list.md': LIST, '/sample/code.md': CODE };
+  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE, '/sample/long.md': LONG, '/sample/list.md': LIST, '/sample/code.md': CODE, '/sample/short.md': SHORT, '/sample/big.md': BIG, '/sample/table-link.md': TABLE_LINK };
   const stamps: Record<string, { modified: number; size: number }> = {};
   for (const [p, c] of Object.entries(files)) stamps[p] = { modified: 1, size: c.length };
   const state: MockState = {
@@ -151,7 +157,7 @@ export function createMockPlatform(): Platform {
       return state.reloadAnswer;
     },
     onFocus: async () => {},
-    appVersion: async () => '0.2.0',
+    appVersion: async () => '0.3.0',
     fetchLatestRelease: async () => {
       const raw = localStorage.getItem('mock.latestRelease');
       if (!raw) throw new Error('offline');

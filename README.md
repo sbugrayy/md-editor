@@ -2,8 +2,8 @@
 
 A tiny Markdown viewer with a plain-text edit mode, for Windows, macOS and Linux.
 Double-click a `.md` file and read it properly rendered: tables, highlighted code, images,
-math (KaTeX) and diagrams (Mermaid). Press `Ctrl+E` (`Cmd+E` on macOS) to make a quick edit
-and `Ctrl+S` to save. Each installer is under **10 MB**, because md-editor uses the web view
+math (KaTeX) and diagrams (Mermaid). Press `Ctrl+E` (`Cmd+E` on macOS) to edit it in place,
+Typora-style, and `Ctrl+S` to save. Each installer is under **10 MB**, because md-editor uses the web view
 that already ships with your operating system instead of bundling a browser.
 
 ![md-editor showing a Markdown document](docs/images/screenshot-light.png)
@@ -17,7 +17,7 @@ that already ships with your operating system instead of bundling a browser.
 - **Text size** you can change and that's remembered
 - **Copy** button on code blocks
 - **Reloads automatically** when another program changes the file (asks first if you have unsaved edits)
-- Plain-text edit mode; line endings and encoding are kept exactly as they were
+- **Typora-style editing** (`Ctrl/Cmd+E`): you see headings, bold text, links, images, tables, math and diagrams while you type; the Markdown marks appear only where the cursor is. `Ctrl/Cmd+/` shows the plain source. Saving changes only what you changed; line endings and encoding are kept exactly as they were
 - **Recent files** on the start screen; window size and position are remembered
 - Light and dark theme follow the system; English or Turkish follows the system language
 - Tells you when a new version is out, with a button to the download page
@@ -70,8 +70,12 @@ md-editor is free and open source and is not code-signed, so your system will wa
 | Open a file | `Ctrl+O` | `Cmd+O` |
 | Close window | `Ctrl+W` | `Cmd+W` |
 | Find in document | `Ctrl+F` | `Cmd+F` |
-| Show/hide the outline | `Ctrl+B` | `Cmd+B` |
+| Show/hide the outline | `Ctrl+Shift+L` | `Cmd+Shift+L` |
 | Bigger / smaller / normal text | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | `Cmd+=` / `Cmd+-` / `Cmd+0` |
+| **While editing:** bold / italic / link / inline code | `Ctrl+B` / `Ctrl+I` / `Ctrl+K` / ``Ctrl+` `` | `Cmd+B` / `Cmd+I` / `Cmd+K` / ``Cmd+` `` |
+| **While editing:** show the Markdown source | `Ctrl+/` | `Cmd+/` |
+| **While editing:** undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | `Cmd+Z` / `Cmd+Shift+Z` |
+| **While editing:** open a link | `Ctrl`+click | `Cmd`+click |
 
 ## Build from source
 

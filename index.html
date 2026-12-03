@@ -13,6 +13,7 @@
       <button id="update-later" type="button"></button>
     </div>
     <button id="toggle" class="toggle" type="button" hidden></button>
+    <button id="source" class="toggle source-toggle" type="button" aria-pressed="false" hidden></button>
     <button id="outline-toggle" class="outline-toggle" type="button" hidden>☰</button>
     <nav id="outline" class="outline" hidden><ul></ul></nav>
     <div id="outline-resizer" class="outline-resizer" role="separator" aria-orientation="vertical"></div>
@@ -31,8 +32,7 @@
     <main id="viewer" class="viewer" hidden>
       <article class="markdown-body"></article>
     </main>
-    <textarea id="editor" class="editor" spellcheck="false" hidden></textarea>
-    <div id="edit-hits" class="edit-hits" aria-hidden="true"></div>
+    <div id="editor" class="editor" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

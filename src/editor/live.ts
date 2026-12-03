@@ -1,0 +1,223 @@
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import { drawSelection, EditorView, keymap } from '@codemirror/view';
+import { insertLink, toggleWrap } from './format';
+import './editor.css';
+import { editorContext, linkAt, livePreview } from './preview';
+import { FrontMatter, MathSyntax } from './syntax';
+import type { EditorContext, LiveEditor } from './types';
+
+class CodeMirrorEditor implements LiveEditor {
+  readonly view: EditorView;
+  readonly dom: HTMLElement;
+  private readonly preview = new Compartment();
+  private source = false;
+  private changeListeners: ((text: string) => void)[] = [];
+  private sourceListeners: ((on: boolean) => void)[] = [];
+  private replacing = false;
+
+  constructor(
+    host: HTMLElement,
+    private readonly ctx: EditorContext,
+  ) {
+    this.view = new EditorView({ state: this.createState(''), parent: host });
+    this.dom = this.view.dom;
+  }
+
+  private extensions(): Extension[] {
+    return [
+      history(),
+      drawSelection(),
+      EditorView.lineWrapping,
+      markdown({ base: markdownLanguage, extensions: [FrontMatter, MathSyntax] }),
+      editorContext.of(this.ctx),
+      EditorView.editorAttributes.of({ class: 'cm-md' }),
+      this.preview.of(this.source ? [] : this.previewExtensions()),
+      keymap.of([
+        { key: 'Mod-b', run: (v) => (v.dispatch(toggleWrap(v.state, '**')), true) },
+        { key: 'Mod-i', run: (v) => (v.dispatch(toggleWrap(v.state, '*')), true) },
+        { key: 'Mod-k', run: (v) => (v.dispatch(insertLink(v.state)), true) },
+        { key: 'Mod-`', run: (v) => (v.dispatch(toggleWrap(v.state, '`')), true) },
+        { key: 'Mod-/', run: () => (this.setSourceMode(!this.source), true) },
+        ...defaultKeymap,
+        ...historyKeymap,
+      ]),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged && !this.replacing) {
+          const text = u.state.doc.toString();
+          this.changeListeners.forEach((cb) => cb(text));
+        }
+      }),
+    ];
+  }
+
+  /** Live preview: styled text, Markdown marks only where the cursor is, Ctrl/Cmd+click on links. */
+  protected previewExtensions(): Extension[] {
+    return [
+      livePreview,
+      EditorView.editorAttributes.of({ class: 'cm-live' }),
+      EditorView.domEventHandlers({
+        mousedown: (e, view) => {
+          if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return false;
+          const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+          const url = pos === null ? null : linkAt(view.state, pos);
+          if (!url) return false;
+          e.preventDefault();
+          this.ctx.openLink(url);
+          return true;
+        },
+      }),
+    ];
+  }
+
+  private createState(text: string): EditorState {
+    return EditorState.create({ doc: text, extensions: this.extensions() });
+  }
+
+  getText(): string {
+    return this.view.state.doc.toString();
+  }
+
+  setText(text: string): void {
+    const { anchor, head } = this.view.state.selection.main;
+    const scroll = this.view.scrollDOM.scrollTop;
+    this.replacing = true;
+    try {
+      this.view.setState(this.createState(text));
+      const len = text.length;
+      this.view.dispatch({ selection: { anchor: Math.min(anchor, len), head: Math.min(head, len) } });
+    } finally {
+      this.replacing = false;
+    }
+    this.view.scrollDOM.scrollTop = scroll;
+    this.remeasure();
+    requestAnimationFrame(() => this.remeasure()); // again once the editor is laid out
+  }
+
+  focus(): void {
+    this.view.focus();
+  }
+
+  /**
+   * Re-measure every line. CodeMirror doesn't notice when CSS alone changes line heights
+   * (headings in a document that fits on screen, text zoom), and clicks then land on the
+   * wrong line. This is what it does itself after web fonts load (internal flag).
+   */
+  remeasure(): void {
+    (this.view as unknown as { viewState: { mustMeasureContent: boolean | string } }).viewState.mustMeasureContent = 'refresh';
+    this.view.requestMeasure();
+  }
+
+  /**
+   * When only the tail of a long wrapped line (or a blank line) shows at the top and the next
+   * line starts in the upper half of the view, the next line is the one the reader is looking at.
+   */
+  lineAtTop(): number {
+    const view = this.view;
+    const doc = view.state.doc;
+    const top = view.scrollDOM.scrollTop - view.documentPadding.top;
+    const limit = top + view.scrollDOM.clientHeight * 0.5;
+    let block = view.lineBlockAtHeight(top + 1);
+    let n = doc.lineAt(block.from).number;
+    const next = () => (n < doc.lines ? view.lineBlockAt(doc.line(n + 1).from) : null);
+    const following = next();
+    // A line counts as "scrolled past" only when a real part of it is hidden, not a few pixels.
+    const hidden = top - block.top;
+    if (hidden > Math.min(block.height / 2, 20) && following && following.top < limit) {
+      n++;
+      block = following;
+    }
+    while (!doc.line(n).text.trim() && n < doc.lines) {
+      const after = next();
+      if (!after || after.top >= limit) break;
+      n++;
+    }
+    return n - 1;
+  }
+
+  private lineStart(line: number): number {
+    const doc = this.view.state.doc;
+    return doc.line(Math.max(1, Math.min(doc.lines, line + 1))).from;
+  }
+
+  scrollToLine(line: number, opts: { caret?: boolean; margin?: number } = {}): void {
+    const pos = this.lineStart(line);
+    if (line <= 0) {
+      // The very top includes the editor's top padding: just go there.
+      if (opts.caret) this.view.dispatch({ selection: { anchor: 0 } });
+      this.view.scrollDOM.scrollTop = 0;
+      return;
+    }
+    const scroll = () => EditorView.scrollIntoView(pos, { y: 'start', yMargin: opts.margin ?? 0 });
+    this.view.dispatch({ selection: opts.caret ? { anchor: pos } : undefined, effects: scroll() });
+    // Lines above the target are only estimated until they have been on screen; once the
+    // first scroll has measured them, a second pass lands exactly on the line.
+    requestAnimationFrame(() => this.view.dispatch({ effects: scroll() }));
+  }
+
+  lineTops(lines: number[]): number[] {
+    return lines.map((l) => this.view.lineBlockAt(this.lineStart(l)).top + this.view.documentPadding.top);
+  }
+
+  scrollTop(): number {
+    return this.view.scrollDOM.scrollTop;
+  }
+
+  scrollToBottom(): void {
+    const el = this.view.scrollDOM;
+    el.scrollTop = el.scrollHeight;
+    // Heights below were estimates until now; settle on the real bottom next frame.
+    requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+  }
+
+  atBottom(): boolean {
+    const el = this.view.scrollDOM;
+    return el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+  }
+
+  viewportHeight(): number {
+    return this.view.scrollDOM.clientHeight;
+  }
+
+  select(from: number, to: number, center = false): void {
+    const len = this.view.state.doc.length;
+    const a = Math.min(from, len);
+    const b = Math.min(to, len);
+    this.view.dispatch({
+      selection: { anchor: a, head: b },
+      effects: center ? EditorView.scrollIntoView(a, { y: 'center' }) : undefined,
+    });
+  }
+
+  selectedText(): string {
+    const { from, to } = this.view.state.selection.main;
+    return this.view.state.sliceDoc(from, to);
+  }
+
+  setSourceMode(on: boolean): void {
+    this.source = on;
+    this.view.dispatch({ effects: this.preview.reconfigure(on ? [] : this.previewExtensions()) });
+    this.sourceListeners.forEach((cb) => cb(on));
+  }
+
+  onSourceModeChange(cb: (on: boolean) => void): void {
+    this.sourceListeners.push(cb);
+  }
+
+  isSourceMode(): boolean {
+    return this.source;
+  }
+
+  onChange(cb: (text: string) => void): void {
+    this.changeListeners.push(cb);
+  }
+
+  onScroll(cb: () => void): void {
+    this.view.scrollDOM.addEventListener('scroll', cb);
+  }
+}
+
+export function createLiveEditor(host: HTMLElement, ctx: EditorContext): LiveEditor {
+  return new CodeMirrorEditor(host, ctx);
+}
