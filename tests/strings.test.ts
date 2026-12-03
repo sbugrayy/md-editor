@@ -28,6 +28,13 @@ describe('applyLocale', () => {
     expect(strings.findTooltip).toBe('Find in document (Cmd+F)');
     applyLocale('tr', false);
     expect(strings.editTooltip).toBe('Düzenle (Ctrl+E)');
-    expect(strings.outlineTooltip).toBe('Başlık panelini aç/kapat (Ctrl+B)');
+    expect(strings.outlineTooltip).toBe('Başlık panelini aç/kapat (Ctrl+Shift+L)');
   });
+});
+
+it('outline tooltip shows the new shortcut', () => {
+  applyLocale('en-US', false);
+  expect(strings.outlineTooltip).toBe('Toggle outline (Ctrl+Shift+L)');
+  applyLocale('en-US', true);
+  expect(strings.outlineTooltip).toBe('Toggle outline (Cmd+Shift+L)');
 });

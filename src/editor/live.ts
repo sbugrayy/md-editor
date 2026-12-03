@@ -91,10 +91,22 @@ class CodeMirrorEditor implements LiveEditor {
       this.replacing = false;
     }
     this.view.scrollDOM.scrollTop = scroll;
+    this.remeasure();
+    requestAnimationFrame(() => this.remeasure()); // again once the editor is laid out
   }
 
   focus(): void {
     this.view.focus();
+  }
+
+  /**
+   * Re-measure every line. CodeMirror doesn't notice when CSS alone changes line heights
+   * (headings in a document that fits on screen, text zoom), and clicks then land on the
+   * wrong line. This is what it does itself after web fonts load (internal flag).
+   */
+  remeasure(): void {
+    (this.view as unknown as { viewState: { mustMeasureContent: boolean | string } }).viewState.mustMeasureContent = 'refresh';
+    this.view.requestMeasure();
   }
 
   /**

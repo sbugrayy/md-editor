@@ -43,3 +43,4 @@ describe('LiveEditor', () => {
     expect(ed.selectedText()).toBe('world');
   });
 });
+

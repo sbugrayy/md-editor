@@ -6,14 +6,24 @@ import { resolveImagePath } from '../view/images';
 import { toggleTask } from './format';
 import type { EditorContext } from './types';
 
-/** Clicking a rendered block puts the cursor in its source, so it can be edited. */
-function editOnClick(dom: HTMLElement, view: EditorView): void {
+/**
+ * Clicking a rendered block puts the cursor in its source, so it can be edited. Links in it
+ * never navigate the window: Ctrl/Cmd+click opens them like elsewhere in the editor.
+ */
+function editOnClick(dom: HTMLElement, view: EditorView, ctx: EditorContext | null = null): void {
   dom.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || (e.target as Element).closest('a')) return;
+    if (e.button !== 0) return;
     e.preventDefault();
-    const pos = view.posAtDOM(dom);
-    view.dispatch({ selection: { anchor: pos } });
+    const link = (e.target as Element).closest('a');
+    if (link && (e.ctrlKey || e.metaKey)) {
+      ctx?.openLink(link.getAttribute('href') ?? '');
+      return;
+    }
+    view.dispatch({ selection: { anchor: view.posAtDOM(dom) } });
     view.focus();
+  });
+  dom.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('a')) e.preventDefault();
   });
 }
 
@@ -92,7 +102,10 @@ export class MermaidWidget extends WidgetType {
 }
 
 export class TableWidget extends WidgetType {
-  constructor(readonly source: string) {
+  constructor(
+    readonly source: string,
+    readonly ctx: EditorContext | null = null,
+  ) {
     super();
   }
   eq(other: TableWidget): boolean {
@@ -105,7 +118,7 @@ export class TableWidget extends WidgetType {
       el.innerHTML = html;
       view.requestMeasure();
     });
-    editOnClick(el, view);
+    editOnClick(el, view, this.ctx);
     return el;
   }
 }
@@ -122,6 +135,7 @@ export class CheckboxWidget extends WidgetType {
     box.type = 'checkbox';
     box.className = 'cm-task-box';
     box.checked = this.checked;
+    box.tabIndex = -1; // toggled with the mouse; from the keyboard, edit the [ ] text
     box.addEventListener('mousedown', (e) => {
       e.preventDefault();
       view.dispatch(toggleTask(view.state, view.posAtDOM(box)));

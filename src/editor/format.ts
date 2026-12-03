@@ -21,8 +21,17 @@ export function toggleWrap(state: EditorState, marker: string): TransactionSpec 
         range: EditorSelection.range(from, to - 2 * n),
       };
     }
-    // Markers just outside the selection: **[word]**
-    if (state.sliceDoc(from - n, from) === marker && state.sliceDoc(to, to + n) === marker && to > from) {
+    // Caret between an empty pair: **|** → remove the pair
+    if (from === to && state.sliceDoc(from - n, from) === marker && state.sliceDoc(to, to + n) === marker) {
+      return {
+        changes: { from: from - n, to: to + n, insert: '' },
+        range: EditorSelection.cursor(from - n),
+      };
+    }
+    // Markers just outside the selection: **[word]** (but "*" next to "**" is a different mark)
+    const longerRun =
+      state.sliceDoc(from - n - 1, from - n) === marker[0] || state.sliceDoc(to + n, to + n + 1) === marker[0];
+    if (state.sliceDoc(from - n, from) === marker && state.sliceDoc(to, to + n) === marker && to > from && !longerRun) {
       return {
         changes: [
           { from: from - n, to: from, insert: '' },

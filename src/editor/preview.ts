@@ -64,7 +64,7 @@ export function buildDecorations(state: EditorState): DecorationSet {
         }
       }
       if (name === 'Table') {
-        block(from, to, new TableWidget(doc.sliceString(doc.lineAt(from).from, doc.lineAt(to).to)));
+        block(from, to, new TableWidget(doc.sliceString(doc.lineAt(from).from, doc.lineAt(to).to), ctx));
         return false;
       }
       if (name === 'BlockMath') {
@@ -170,7 +170,9 @@ export function buildDecorations(state: EditorState): DecorationSet {
 
 export const livePreview = StateField.define<DecorationSet>({
   create: (state) => buildDecorations(state),
-  update: (deco, tr) => (tr.docChanged || tr.selection ? buildDecorations(tr.state) : deco),
+  // Also rebuild when the background parser delivers more of a large document.
+  update: (deco, tr) =>
+    tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state) ? buildDecorations(tr.state) : deco,
   provide: (field) => EditorView.decorations.from(field),
 });
 

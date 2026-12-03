@@ -5,6 +5,8 @@ export interface LiveEditor {
   /** Replaces the whole text (e.g. a new file or a reload): history starts over, scroll is kept. */
   setText(text: string): void;
   focus(): void;
+  /** Re-measure line heights after a CSS-only change (e.g. text zoom). */
+  remeasure(): void;
   /** 0-based line at the top of the visible area. */
   lineAtTop(): number;
   scrollToLine(line: number, opts?: { caret?: boolean; margin?: number }): void;

@@ -42,3 +42,13 @@ describe('formatting commands', () => {
     expect(run('- [X] x', 0, 0, (s) => toggleTask(s, 2)).text).toBe('- [ ] x');
   });
 });
+
+describe('review fixes: formatting', () => {
+  it('italic on the word inside bold makes it bold italic', () => {
+    expect(run('a **word** b', 4, 8, (s) => toggleWrap(s, '*')).text).toBe('a ***word*** b');
+  });
+  it('bold twice on an empty selection leaves the text as it was', () => {
+    const once = run('ab', 1, 1, (s) => toggleWrap(s, '**'));
+    expect(run(once.text, once.sel[0], once.sel[1], (s) => toggleWrap(s, '**')).text).toBe('ab');
+  });
+});

@@ -97,7 +97,7 @@ export function applyLocale(language: string, isMac: boolean): void {
   Object.assign(strings, dict, {
     editTooltip: `${dict.edit} (${mod}+E)`,
     previewTooltip: `${dict.preview} (${mod}+E)`,
-    outlineTooltip: `${dict.outlineToggle} (${mod}+B)`,
+    outlineTooltip: `${dict.outlineToggle} (${mod}+Shift+L)`,
     findTooltip: `${dict.find} (${mod}+F)`,
     sourceViewTooltip: `${dict.sourceViewHint} (${mod}+/)`,
   });

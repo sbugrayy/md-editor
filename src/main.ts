@@ -80,6 +80,8 @@ function startApp(platform: Platform): void {
     persist({ zoom: stepZoom(prefs.zoom, dir) });
     editTops = null;
     applyZoom();
+    live?.remeasure();
+    requestAnimationFrame(() => live?.remeasure()); // once the new size is laid out
     scheduleSpy();
   }
   applyZoom();
@@ -163,7 +165,8 @@ function startApp(platform: Platform): void {
   /** Content-space tops of the outline headings in the editor (cached until text or layout changes). */
   let editTops: number[] | null = null;
   function headingTopsInEditor(): number[] {
-    if (!editTops) editTops = live ? live.lineTops(headings.map((h) => h.line ?? 0)) : [];
+    // Not cached: the editor refines line heights as it scrolls, and cached tops drift.
+    editTops = live ? live.lineTops(headings.map((h) => h.line ?? 0)) : [];
     return editTops;
   }
 
@@ -423,6 +426,7 @@ function startApp(platform: Platform): void {
       doc.load(doc.path, raw);
       live?.setText(doc.body); // keeps selection (clamped) and scroll; history starts over
       setHeadings(headingsFromSource(doc.body));
+      refreshEditHits(); // find offsets refer to the old text
     }
     updateTitle();
   }
@@ -503,8 +507,14 @@ function startApp(platform: Platform): void {
     el.scrollTop = ratio * (el.scrollHeight - el.clientHeight);
   }
 
-  async function ensureEditor(): Promise<LiveEditor> {
-    if (live) return live;
+  let editorLoading: Promise<LiveEditor> | null = null;
+  /** The editor, loaded once (two quick Ctrl+E presses must not create two). */
+  function ensureEditor(): Promise<LiveEditor> {
+    editorLoading ??= loadEditor();
+    return editorLoading;
+  }
+
+  async function loadEditor(): Promise<LiveEditor> {
     const { createLiveEditor } = await import('./editor/live');
     const ed = createLiveEditor(editorHost, {
       imageUrl: platform.imageUrl,
@@ -525,7 +535,18 @@ function startApp(platform: Platform): void {
     return ed;
   }
 
+  let opening = false;
   async function toggle(): Promise<void> {
+    if (!doc || opening) return; // ignore presses while the editor is opening
+    opening = mode === 'read';
+    try {
+      await switchMode();
+    } finally {
+      opening = false;
+    }
+  }
+
+  async function switchMode(): Promise<void> {
     if (!doc) return;
     if (mode === 'read') {
       // Open the editor at the line that is at the top of the reading view, caret included.
@@ -534,7 +555,9 @@ function startApp(platform: Platform): void {
       const ed = await ensureEditor();
       mode = 'edit';
       showMode(); // visible first, so the editor can measure its lines
-      ed.setText(doc.body);
+      // Same text as last time: keep the editor's undo history.
+      if (ed.getText() !== doc.body) ed.setText(doc.body);
+      else ed.remeasure();
       setHeadings(headingsFromSource(doc.body));
       if (!findbar.hidden) runSearch(false);
       await new Promise(requestAnimationFrame);

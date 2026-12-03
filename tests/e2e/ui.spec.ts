@@ -633,3 +633,109 @@ test.describe('formatting and source view', () => {
     await expect(page.locator('#source')).toBeHidden();
   });
 });
+
+test.describe('live editor review fixes', () => {
+  const open = async (page: Page, file: string) => {
+    await page.goto(`/?file=/sample/${file}`);
+    await expect(page.locator('.markdown-body h1, .markdown-body h2').first()).toBeVisible();
+    await page.keyboard.press(`${mod}+e`);
+    await expect(content(page)).toBeVisible();
+  };
+  const caretLine = (page: Page) =>
+    page.evaluate(() => {
+      const v = (window as any).__mdTest.editor.view;
+      return v.state.doc.lineAt(v.state.selection.main.head).text as string;
+    });
+
+  test('clicks land on the clicked line in a short document, also after zooming', async ({ page }) => {
+    await open(page, 'short.md');
+    await page.waitForTimeout(300);
+    await content(page).getByText('other', { exact: true }).click();
+    expect(await caretLine(page)).toBe('other');
+    await page.keyboard.press(`${mod}+=`);
+    await page.waitForTimeout(300);
+    await content(page).getByText('last line').click();
+    expect(await caretLine(page)).toBe('last line');
+  });
+
+  test('pressing Ctrl+E twice quickly makes one editor', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await page.keyboard.press(`${mod}+e`);
+    await page.waitForTimeout(800);
+    expect(await page.locator('.cm-editor').count()).toBeLessThanOrEqual(1);
+  });
+
+  test('a large document is styled to the end without clicking', async ({ page }) => {
+    await open(page, 'big.md');
+    await page.evaluate(() => (window as any).__mdTest.editor.scrollToBottom());
+    await expect(page.locator('#editor .cm-h2', { hasText: 'Heading 999' })).toBeVisible({ timeout: 8000 });
+  });
+
+  test('a link inside a rendered table does not navigate the window', async ({ page }) => {
+    await open(page, 'table-link.md');
+    await content(page).press(`${mod}+End`);
+    await content(page).pressSequentially('x');
+    await page.locator('#editor .cm-table-widget a', { hasText: 'other' }).click();
+    await page.waitForTimeout(300);
+    expect(page.url()).toContain('table-link.md');
+    await expect(page).toHaveTitle(/^• /);
+  });
+
+  test('Ctrl+click on a link in a rendered table opens it', async ({ page }) => {
+    await open(page, 'table-link.md');
+    await page.locator('#editor .cm-table-widget a', { hasText: 'other' }).click({ modifiers: ['ControlOrMeta'] });
+    await expect.poll(() => mock<string[]>(page, 'openedWindows')).toEqual(['/sample/docs/other.md']);
+  });
+
+  test('undo still works after previewing and editing again', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(content(page)).toBeVisible();
+    await content(page).press(`${mod}+End`);
+    await content(page).pressSequentially('ZZZ');
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await page.keyboard.press(`${mod}+e`);
+    await expect(content(page)).toBeVisible();
+    await content(page).press(`${mod}+z`);
+    await expect.poll(() => edText(page)).not.toContain('ZZZ');
+  });
+
+  test('task boxes in the editor are not keyboard-focusable', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor .cm-task-box').first()).toBeVisible();
+    expect(await page.locator('#editor .cm-task-box').first().evaluate((b) => (b as HTMLInputElement).tabIndex)).toBe(-1);
+  });
+
+  test('the outline follows the scroll in a long document', async ({ page }) => {
+    await open(page, 'big.md');
+    await page.evaluate(() => (window as any).__mdTest.editor.scrollToLine(3600, {}));
+    await page.waitForTimeout(600);
+    await page.evaluate(() => (window as any).__mdTest.editor.scrollToLine(3600, {}));
+    await page.waitForTimeout(600);
+    const top = await page.evaluate(() => {
+      const ed = (window as any).__mdTest.editor;
+      const lines = (ed.getText() as string).split('\n');
+      for (let i = ed.lineAtTop(); i >= 0; i--) if (lines[i].startsWith('## ')) return lines[i].slice(3);
+      return '';
+    });
+    // The active entry is the last heading in the top 30% of the view: the top one or a few below.
+    const n = Number(top.replace('Heading ', ''));
+    await expect
+      .poll(async () => Number(((await page.locator('#outline li.active').textContent()) ?? '').replace('Heading ', '')) - n)
+      .toBeGreaterThanOrEqual(0);
+    const active = Number(((await page.locator('#outline li.active').textContent()) ?? '').replace('Heading ', ''));
+    expect(active - n).toBeLessThanOrEqual(4);
+  });
+
+  test('find in edit mode is right after the file changes on disk', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(content(page)).toBeVisible();
+    await page.keyboard.press(`${mod}+f`);
+    await page.locator('#find-input').fill('needle');
+    await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', 'xxxxxxxxxx needle\n\nyy needle\n'));
+    await expect.poll(() => edText(page)).toContain('xxxxxxxxxx');
+    await page.locator('#find-input').press('Enter');
+    const [a, b] = await edSel(page);
+    expect((await edText(page)).slice(a, b)).toBe('needle');
+  });
+});
