@@ -42,5 +42,8 @@
     "markdown-it-anchor": "^10.1.0",
     "markdown-it-task-lists": "^2.1.1",
     "mermaid": "^12.4.0"
+  },
+  "overrides": {
+    "katex": "$katex"
   }
 }
