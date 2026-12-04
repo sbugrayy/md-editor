@@ -43,12 +43,12 @@ jobs:
           - platform: windows-latest
             args: ''
             rust-targets: ''
+          # Both Mac builds share one machine: GitHub's Apple Silicon runners are often busy,
+          # and two jobs needed two of them (one of them kept being cancelled).
           - platform: macos-latest
             args: '--target aarch64-apple-darwin'
-            rust-targets: aarch64-apple-darwin
-          - platform: macos-latest
-            args: '--target x86_64-apple-darwin'
-            rust-targets: x86_64-apple-darwin
+            args-second: '--target x86_64-apple-darwin'
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
           - platform: ubuntu-22.04
             args: '--bundles deb,rpm'
             rust-targets: ''
@@ -84,6 +84,15 @@ jobs:
         with:
           releaseId: ${{ needs.create-release.outputs.id }}
           args: ${{ matrix.args }}
+
+      - name: Second build on the same machine (Intel Mac)
+        if: matrix.args-second
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          releaseId: ${{ needs.create-release.outputs.id }}
+          args: ${{ matrix.args-second }}
 
       # The release stays a draft, so an installer over budget is never published.
       - name: Check installer sizes (10 MB budget)
