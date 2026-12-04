@@ -11,7 +11,7 @@ const PIC =
 const SAMPLE = `---
 title: Sample
 ---
-# md-editor sample
+# Mdot sample
 
 A **tiny** Markdown viewer with ~~heavy~~ light footprint. See https://example.com or [another file](docs/other.md).
 
@@ -52,7 +52,7 @@ $$
 
 \`\`\`mermaid
 graph LR
-  A[Double-click .md] --> B[md-editor]
+  A[Double-click .md] --> B[Mdot]
   B --> C{Read or edit}
 \`\`\`
 

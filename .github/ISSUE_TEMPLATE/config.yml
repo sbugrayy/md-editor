@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/sbugrayy/mdot/discussions
+    about: Ask how something works or talk about an idea before filing an issue.
+  - name: Security vulnerability
+    url: https://github.com/sbugrayy/mdot/security/advisories/new
+    about: Please report security problems privately here, not in a public issue.

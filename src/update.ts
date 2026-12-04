@@ -1,7 +1,7 @@
 /** "A newer version is available" — checking GitHub's latest published release. */
 
-export const LATEST_RELEASE_URL = 'https://api.github.com/repos/sbugrayy/md-editor/releases/latest';
-export const RELEASE_PAGE_PREFIX = 'https://github.com/sbugrayy/md-editor/releases/';
+export const LATEST_RELEASE_URL = 'https://api.github.com/repos/sbugrayy/mdot/releases/latest';
+export const RELEASE_PAGE_PREFIX = 'https://github.com/sbugrayy/mdot/releases/';
 const DAY_MS = 86_400_000;
 
 export interface UpdateInfo {
@@ -35,7 +35,7 @@ export function compareVersions(a: string, b: string): number {
   return x.pre < y.pre ? -1 : 1;
 }
 
-/** The release GitHub reports as latest, if it is a published, non-pre-release md-editor release. */
+/** The release GitHub reports as latest, if it is a published, non-pre-release Mdot release. */
 export function parseLatestRelease(json: unknown): UpdateInfo | null {
   if (!json || typeof json !== 'object') return null;
   const r = json as Record<string, unknown>;

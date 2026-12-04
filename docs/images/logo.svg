@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Mdot">
+  <title>Mdot</title>
+  <rect width="1024" height="1024" rx="224" fill="#0969da"/>
+  <g transform="translate(0 17)" fill="none" stroke="#ffffff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M170 700 V330 L285 540 L400 330 V700"/>
+    <circle cx="610" cy="610" r="90"/>
+    <path d="M700 290 V700"/>
+  </g>
+  <circle cx="832" cy="705" r="52" fill="#ffd33d"/>
+</svg>

@@ -62,7 +62,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building md-editor");
+        .expect("error while building Mdot");
 
     app.run(|_handle, _event| {
         #[cfg(target_os = "macos")]

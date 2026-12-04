@@ -43,7 +43,7 @@ mod tests {
         let f = dir.path().join("a.md");
         fs::write(&f, "").unwrap();
         let fs_ = f.to_string_lossy().to_string();
-        let out = paths_from_args(s(&["/usr/bin/md-editor", "-psn_0_123", &fs_]), &cwd());
+        let out = paths_from_args(s(&["/usr/bin/mdot", "-psn_0_123", &fs_]), &cwd());
         assert_eq!(out, vec![f]);
     }
 

@@ -34,7 +34,7 @@ pub fn write_text_atomic(path: &Path, contents: &str) -> Result<(), String> {
     }
     let dir = target.parent().ok_or("Invalid file path")?;
     let name = target.file_name().ok_or("Invalid file path")?.to_string_lossy();
-    let tmp = dir.join(format!(".{name}.md-editor.tmp"));
+    let tmp = dir.join(format!(".{name}.mdot.tmp"));
     let result = (|| {
         fs::write(&tmp, contents)?;
         if let Some(meta) = &existing {

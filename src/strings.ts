@@ -1,7 +1,7 @@
 /** Every user-visible string, in English and Turkish. */
 
 export const en = {
-  appName: 'md-editor',
+  appName: 'Mdot',
   edit: 'Edit',
   preview: 'Preview',
   openFile: 'Open a Markdown file',
@@ -32,17 +32,19 @@ export const en = {
     `"${name}" was changed by another program. Load the version on disk and lose your unsaved changes, or keep your version?`,
   reloadFromDisk: 'Load disk version',
   keepMine: 'Keep my version',
-  updateAvailable: (version: string) => `md-editor ${version} is available.`,
+  updateAvailable: (version: string) => `Mdot ${version} is available.`,
   updateDownload: 'Download',
   updateLater: 'Later',
   sourceView: 'Source',
   sourceViewHint: 'Show the Markdown source',
+  reportIssue: 'Report an issue',
+  projectPage: 'Project page',
 };
 
 export type Strings = typeof en;
 
 export const tr: Strings = {
-  appName: 'md-editor',
+  appName: 'Mdot',
   edit: 'Düzenle',
   preview: 'Önizle',
   openFile: 'Bir Markdown dosyası aç',
@@ -73,11 +75,13 @@ export const tr: Strings = {
     `"${name}" başka bir program tarafından değiştirildi. Diskteki sürümü yükleyip kaydedilmemiş değişikliklerini kaybetmek mi, yoksa kendi sürümünü korumak mı istersin?`,
   reloadFromDisk: 'Diskteki sürümü yükle',
   keepMine: 'Benim sürümümü koru',
-  updateAvailable: (version: string) => `md-editor ${version} yayınlandı.`,
+  updateAvailable: (version: string) => `Mdot ${version} yayınlandı.`,
   updateDownload: 'İndir',
   updateLater: 'Daha sonra',
   sourceView: 'Kaynak',
   sourceViewHint: 'Markdown kaynağını göster',
+  reportIssue: 'Sorun bildir',
+  projectPage: 'Proje sayfası',
 };
 
 /** Live strings: English until applyLocale() runs. */

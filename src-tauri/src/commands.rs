@@ -50,7 +50,7 @@ pub async fn document_stamp(path: String) -> Option<Stamp> {
 #[tauri::command]
 pub fn save_document(path: String, contents: String, allowed: State<'_, AllowedWrites>) -> Result<(), String> {
     if !allowed.is_allowed(&path) {
-        return Err("File was not opened by md-editor".to_string());
+        return Err("File was not opened by Mdot".to_string());
     }
     write_text_atomic(Path::new(&path), &contents)
 }

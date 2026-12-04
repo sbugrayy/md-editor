@@ -13,7 +13,7 @@ Report it privately through GitHub instead: go to the repository's **Security** 
 
 - what an attacker could do, and what they need (for example, "a crafted `.md` file opened by the user");
 - steps or a sample file that reproduce it;
-- the md-editor version and your operating system.
+- the Mdot version and your operating system.
 
 You will get an answer within a week. Once a fix is released, the report can be made public and you
 will be credited if you wish.

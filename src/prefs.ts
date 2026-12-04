@@ -12,7 +12,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [], update: DEFAULT_UPDATE_STATE, outlineWidth: 240 };
 export const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
-const KEY = 'md-editor.prefs';
+const KEY = 'mdot.prefs';
 const MAX_RECENT = 8;
 
 /** Reads preferences; anything missing, unreadable or of the wrong type falls back to its default. */

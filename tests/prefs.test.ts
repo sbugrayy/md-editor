@@ -22,11 +22,11 @@ describe('prefs', () => {
 
   it('ignores corrupt JSON and wrong types per field', () => {
     const s = memory();
-    s.setItem('md-editor.prefs', '{not json');
+    s.setItem('mdot.prefs', '{not json');
     expect(loadPrefs(s)).toEqual(DEFAULT_PREFS);
-    s.setItem('md-editor.prefs', JSON.stringify({ zoom: 'big', outlineOpen: false, recent: ['/a.md', 3] }));
+    s.setItem('mdot.prefs', JSON.stringify({ zoom: 'big', outlineOpen: false, recent: ['/a.md', 3] }));
     expect(loadPrefs(s)).toEqual({ ...DEFAULT_PREFS, zoom: 100, outlineOpen: false, recent: ['/a.md'] });
-    s.setItem('md-editor.prefs', JSON.stringify({ zoom: 133 }));
+    s.setItem('mdot.prefs', JSON.stringify({ zoom: 133 }));
     expect(loadPrefs(s).zoom).toBe(100);
   });
 
@@ -65,10 +65,10 @@ describe('update state in prefs', () => {
   it('update state defaults and survives bad types', () => {
     const s = memory();
     expect(loadPrefs(s).update).toEqual({ lastCheck: 0, latest: null, snoozed: null });
-    s.setItem('md-editor.prefs', JSON.stringify({ update: { lastCheck: 'x', latest: { version: 3 }, snoozed: { version: '1.0.0', until: 'soon' } } }));
+    s.setItem('mdot.prefs', JSON.stringify({ update: { lastCheck: 'x', latest: { version: 3 }, snoozed: { version: '1.0.0', until: 'soon' } } }));
     expect(loadPrefs(s).update).toEqual({ lastCheck: 0, latest: null, snoozed: null });
-    const good = { lastCheck: 5, latest: { version: '0.3.0', url: 'https://github.com/sbugrayy/md-editor/releases/tag/v0.3.0' }, snoozed: { version: '0.3.0', until: 9 } };
-    s.setItem('md-editor.prefs', JSON.stringify({ update: good }));
+    const good = { lastCheck: 5, latest: { version: '0.3.0', url: 'https://github.com/sbugrayy/mdot/releases/tag/v0.3.0' }, snoozed: { version: '0.3.0', until: 9 } };
+    s.setItem('mdot.prefs', JSON.stringify({ update: good }));
     expect(loadPrefs(s).update).toEqual(good);
   });
 });
@@ -78,23 +78,23 @@ describe('outline width in prefs', () => {
     const s = memory();
     expect(loadPrefs(s).outlineWidth).toBe(240);
     for (const bad of ['wide', -5, 99999, 100, null]) {
-      s.setItem('md-editor.prefs', JSON.stringify({ outlineWidth: bad }));
+      s.setItem('mdot.prefs', JSON.stringify({ outlineWidth: bad }));
       expect(loadPrefs(s).outlineWidth).toBe(240);
     }
-    s.setItem('md-editor.prefs', JSON.stringify({ outlineWidth: 333 }));
+    s.setItem('mdot.prefs', JSON.stringify({ outlineWidth: 333 }));
     expect(loadPrefs(s).outlineWidth).toBe(333);
   });
 });
 
 describe('review fixes: prefs', () => {
-  it('drops a saved release URL that is not an md-editor release page', () => {
+  it('drops a saved release URL that is not an Mdot release page', () => {
     const s = memory();
-    s.setItem('md-editor.prefs', JSON.stringify({ update: { lastCheck: 1, latest: { version: '9.9.9', url: 'https://evil.example/x' }, snoozed: null } }));
+    s.setItem('mdot.prefs', JSON.stringify({ update: { lastCheck: 1, latest: { version: '9.9.9', url: 'https://evil.example/x' }, snoozed: null } }));
     expect(loadPrefs(s).update.latest).toBeNull();
   });
   it('keeps wide outline widths on very wide screens', () => {
     const s = memory();
-    s.setItem('md-editor.prefs', JSON.stringify({ outlineWidth: 2000 }));
+    s.setItem('mdot.prefs', JSON.stringify({ outlineWidth: 2000 }));
     expect(loadPrefs(s).outlineWidth).toBe(2000);
   });
 });

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "md-editor",
+  "productName": "Mdot",
   "version": "0.3.0",
-  "identifier": "io.github.sbugrayy.mdeditor",
+  "identifier": "io.github.sbugrayy.mdot",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
@@ -27,7 +27,7 @@
     ],
     "category": "Productivity",
     "shortDescription": "A tiny Markdown viewer and editor",
-    "longDescription": "md-editor opens Markdown files with a double-click, renders tables, code, images, diagrams and math, and lets you make quick edits.",
+    "longDescription": "Mdot opens Markdown files with a double-click, renders tables, code, images, diagrams and math, and lets you make quick edits.",
     "license": "GPL-3.0-only",
     "licenseFile": "../LICENSE",
     "icon": [
@@ -62,13 +62,13 @@
         "depends": [
           "libwebkit2gtk-4.1-0"
         ],
-        "desktopTemplate": "linux/md-editor.desktop"
+        "desktopTemplate": "linux/mdot.desktop"
       },
       "rpm": {
         "depends": [
           "webkit2gtk4.1"
         ],
-        "desktopTemplate": "linux/md-editor.desktop"
+        "desktopTemplate": "linux/mdot.desktop"
       }
     },
     "resources": {
