@@ -2,7 +2,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { message, open } from '@tauri-apps/plugin-dialog';
+import { message, open, save } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { strings } from '../strings';
 import { LATEST_RELEASE_URL } from '../update';
@@ -73,6 +73,21 @@ export function createTauriPlatform(): Platform {
       await getCurrentWebview().onDragDropEvent((e) => {
         if (e.payload.type === 'drop') cb(e.payload.paths);
       });
+    },
+    async onFileDrag(cb) {
+      await getCurrentWebview().onDragDropEvent((e) => {
+        const type = e.payload.type;
+        if (type === 'enter' || type === 'over') cb(true);
+        else cb(false); // 'leave' or 'drop'
+      });
+    },
+    async createDocument(suggestedName) {
+      const picked = await save({
+        defaultPath: suggestedName,
+        filters: [{ name: strings.markdownFilter, extensions: ['md', 'markdown'] }],
+      });
+      if (typeof picked !== 'string') return null;
+      return invoke<string>('create_document', { path: picked });
     },
     async onCloseRequested(cb) {
       await win.onCloseRequested(async (event) => {

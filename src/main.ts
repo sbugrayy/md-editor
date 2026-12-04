@@ -2,10 +2,10 @@ import './styles/app.css';
 import './styles/markdown.css';
 import { DocState } from './document/state';
 import { FileWatcher } from './document/watch';
-import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs } from './prefs';
+import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs, ZOOM_STEPS } from './prefs';
 import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markdown/mermaid';
 import { renderMarkdown } from './markdown/render';
-import type { LiveEditor } from './editor/types';
+import type { FormatCommand, LiveEditor } from './editor/types';
 import type { Platform } from './platform/types';
 import { applyLocale, strings } from './strings';
 import { needsCheck, parseLatestRelease, SNOOZE_MS, updateToShow } from './update';
@@ -26,6 +26,9 @@ import { elementForLine, pixelOffsetForLine, topSourceLine } from './view/positi
 import { renderRecent } from './view/recent';
 import { isReloadKey, matchShortcut } from './view/shortcuts';
 import { ISSUES_URL, REPO_URL } from './links';
+import { applyTheme, type ThemePref, watchSystemTheme } from './theme';
+import { hydrateIcons, icon } from './ui/icons';
+import { countStats } from './view/stats';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -51,8 +54,12 @@ const isMarkdownPath = (p: string) => /\.(md|markdown)$/i.test(p);
 
 function startApp(platform: Platform): void {
   applyLocale(navigator.language, platform.isMac);
+  hydrateIcons();
   const toggleBtn = $<HTMLButtonElement>('#toggle');
   const sourceBtn = $<HTMLButtonElement>('#source');
+  const topbar = $('#topbar');
+  const toolbar = $('#toolbar');
+  const statusbar = $('#statusbar');
   const welcome = $('#welcome');
   const viewer = $('#viewer');
   const article = $('.markdown-body');
@@ -76,6 +83,9 @@ function startApp(platform: Platform): void {
 
   function applyZoom(): void {
     document.documentElement.style.setProperty('--doc-zoom', String(prefs.zoom / 100));
+    $('#zoom-value').textContent = `${prefs.zoom}%`;
+    $<HTMLButtonElement>('#zoom-out').disabled = prefs.zoom <= ZOOM_STEPS[0];
+    $<HTMLButtonElement>('#zoom-in').disabled = prefs.zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
   }
   function zoom(dir: 1 | -1 | 0): void {
     persist({ zoom: stepZoom(prefs.zoom, dir) });
@@ -106,15 +116,162 @@ function startApp(platform: Platform): void {
   let overlayOpen = false; // narrow windows: outline shown over the content
   let spyPausedUntil = 0;
 
-  $('#open').textContent = strings.openFile;
-  $('#drop-hint').textContent = strings.dropHint;
+  // ---- Static labels ---------------------------------------------------------
+
+  const setText = (sel: string, text: string) => void ($(sel).textContent = text);
+  setText('#wl-title', strings.welcomeTitle);
+  setText('#wl-desc', strings.welcomeDesc);
+  setText('#drop-title', strings.dropTitle);
+  setText('#drop-hint', strings.dropHint);
+  setText('#open-label', strings.openFile);
+  setText('#new-label', strings.newDocument);
+  setText('#drop-overlay-text', strings.dropToOpen);
+  setText('#set-theme-title', strings.theme);
+  setText('#set-size-title', strings.textSize);
+  setText('#set-about-title', strings.about);
+  $('#open').title = strings.openTooltip;
+  $('#welcome-settings').title = strings.settingsTooltip;
+  $('#welcome-settings').setAttribute('aria-label', strings.settings);
+  $('#settings-btn').title = strings.settingsTooltip;
+  $('#settings-btn').setAttribute('aria-label', strings.settings);
+  $('#settings-panel').setAttribute('aria-label', strings.settings);
+  $('#find-open').title = strings.findTooltip;
+  $('#find-open').setAttribute('aria-label', strings.find);
+  for (const [id, label] of [['#zoom-out', strings.zoomOutLabel], ['#zoom-in', strings.zoomInLabel]] as const) {
+    $(id).title = label;
+    $(id).setAttribute('aria-label', label);
+  }
+  toolbar.setAttribute('aria-label', strings.formatting);
+  const themeLabels: Record<ThemePref, string> = { system: strings.themeSystem, dark: strings.themeDark, light: strings.themeLight };
+  document.querySelectorAll<HTMLElement>('[data-theme-pref]').forEach((b) => {
+    b.querySelector('.seg-label')!.textContent = themeLabels[b.dataset.themePref as ThemePref];
+  });
+  const toolLabels: Record<FormatCommand, [string, string]> = {
+    bold: [strings.fmtBold, strings.boldTooltip],
+    italic: [strings.fmtItalic, strings.italicTooltip],
+    strike: [strings.fmtStrike, strings.fmtStrike],
+    code: [strings.fmtCodeBlock, strings.fmtCodeBlock],
+    heading: [strings.fmtHeading, strings.fmtHeading],
+    link: [strings.fmtLink, strings.linkTooltip],
+    image: [strings.fmtImage, strings.fmtImage],
+    quote: [strings.fmtQuote, strings.fmtQuote],
+    codeBlock: [strings.fmtCodeBlock, strings.fmtCodeBlock],
+    bulletList: [strings.fmtBullets, strings.fmtBullets],
+    numberedList: [strings.fmtNumbers, strings.fmtNumbers],
+    table: [strings.fmtTable, strings.fmtTable],
+  };
+  toolbar.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach((b) => {
+    const [label, tip] = toolLabels[b.dataset.cmd as FormatCommand];
+    b.title = tip;
+    b.setAttribute('aria-label', label);
+    b.addEventListener('mousedown', (e) => e.preventDefault()); // keep the selection and focus in the text
+    b.addEventListener('click', () => live?.runCommand(b.dataset.cmd as FormatCommand));
+  });
   for (const [id, text, url] of [
     ['#link-issues', strings.reportIssue, ISSUES_URL],
     ['#link-project', strings.projectPage, REPO_URL],
+    ['#set-issues', strings.reportIssue, ISSUES_URL],
+    ['#set-project', strings.projectPage, REPO_URL],
   ] as const) {
     const btn = $(id);
     btn.textContent = text;
     btn.addEventListener('click', () => platform.openUrl(url).catch(reportError));
+  }
+  void platform.appVersion().then((v) => {
+    setText('#welcome-version', `Mdot ${v}`);
+    setText('#set-version', strings.version(v));
+  });
+
+  // ---- Theme and settings ------------------------------------------------------
+
+  function showThemeChoice(): void {
+    document.querySelectorAll<HTMLElement>('[data-theme-pref]').forEach((b) => {
+      b.setAttribute('aria-checked', String(b.dataset.themePref === prefs.theme));
+    });
+  }
+  function setTheme(pref: ThemePref): void {
+    persist({ theme: pref });
+    applyTheme(pref);
+    showThemeChoice();
+    resetMermaidTheme();
+    if (mode === 'read') void rerenderMermaid(article);
+  }
+  applyTheme(prefs.theme);
+  showThemeChoice();
+  // Following the system: re-apply when the OS switches between light and dark.
+  watchSystemTheme(() => {
+    if (prefs.theme === 'system') setTheme('system');
+  });
+  document.querySelectorAll<HTMLElement>('[data-theme-pref]').forEach((b) =>
+    b.addEventListener('click', () => setTheme(b.dataset.themePref as ThemePref)),
+  );
+  $('#zoom-out').addEventListener('click', () => zoom(-1));
+  $('#zoom-in').addEventListener('click', () => zoom(1));
+
+  const settingsPanel = $('#settings-panel');
+  let settingsAnchor: HTMLElement | null = null;
+  function closeSettings(restoreFocus = true): void {
+    if (settingsPanel.hidden) return;
+    settingsPanel.hidden = true;
+    settingsAnchor?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) settingsAnchor?.focus();
+  }
+  function openSettings(anchor: HTMLElement): void {
+    if (!settingsPanel.hidden && settingsAnchor === anchor) return closeSettings();
+    settingsAnchor?.setAttribute('aria-expanded', 'false');
+    settingsAnchor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    const r = anchor.getBoundingClientRect();
+    settingsPanel.style.top = `${r.bottom + 6}px`;
+    settingsPanel.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+    settingsPanel.hidden = false;
+    applyZoom();
+    settingsPanel.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+  }
+  for (const id of ['#settings-btn', '#welcome-settings']) {
+    $(id).addEventListener('click', (e) => {
+      e.stopPropagation();
+      openSettings(e.currentTarget as HTMLElement);
+    });
+  }
+  settingsPanel.addEventListener('click', (e) => e.stopPropagation());
+  window.addEventListener('click', () => closeSettings(false));
+  window.addEventListener('resize', () => closeSettings(false));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !settingsPanel.hidden) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeSettings();
+    }
+  });
+
+  // ---- Title, save state and counts ----------------------------------------------
+
+  let statsTimer = 0;
+  function updateStats(now = false): void {
+    clearTimeout(statsTimer);
+    const run = () => {
+      if (!doc) return;
+      const st = countStats(doc.body);
+      setText('#status-words', strings.words(st.words));
+      setText('#status-chars', strings.characters(st.characters));
+      setText('#status-lines', strings.lines(st.lines));
+    };
+    if (now) run();
+    else statsTimer = window.setTimeout(run, 150);
+  }
+
+  function renderChrome(): void {
+    const name = doc?.fileName ?? '';
+    const nameEl = $('#doc-name');
+    nameEl.textContent = name || strings.appName;
+    nameEl.title = doc?.path ?? '';
+    $('#dirty-dot').hidden = !doc?.dirty;
+    const state = saving ? 'saving' : doc?.dirty ? 'unsaved' : 'saved';
+    const saveEl = $('#status-save');
+    saveEl.dataset.state = state;
+    saveEl.textContent = { saved: strings.statusSaved, unsaved: strings.statusUnsaved, saving: strings.statusSaving }[state];
+    setText('#status-type', name.match(/\.[^.]+$/)?.[0] ?? '.md');
   }
 
   function updateTitle(): void {
@@ -122,20 +279,29 @@ function startApp(platform: Platform): void {
     const title = name ? `${doc!.dirty ? '• ' : ''}${name} — ${strings.appName}` : strings.appName;
     document.title = title;
     void platform.setTitle(title);
+    renderChrome();
   }
 
   function showMode(): void {
     const hasDoc = doc !== null;
     welcome.hidden = hasDoc;
+    topbar.hidden = !hasDoc;
+    statusbar.hidden = !hasDoc;
+    toolbar.hidden = !hasDoc || mode !== 'edit';
+    document.body.classList.toggle('has-doc', hasDoc);
+    document.body.classList.toggle('mode-edit', hasDoc && mode === 'edit');
     toggleBtn.hidden = !hasDoc;
     viewer.hidden = !hasDoc || mode !== 'read';
     editorHost.hidden = !hasDoc || mode !== 'edit';
     sourceBtn.hidden = !hasDoc || mode !== 'edit';
-    sourceBtn.textContent = strings.sourceView;
+    setText('#source-label', strings.sourceView);
     sourceBtn.title = strings.sourceViewTooltip;
-    toggleBtn.textContent = mode === 'read' ? strings.edit : strings.preview;
+    setText('#toggle-label', mode === 'read' ? strings.edit : strings.preview);
+    $('#toggle-icon').replaceChildren(icon(mode === 'read' ? 'pencil' : 'eye'));
     toggleBtn.title = mode === 'read' ? strings.editTooltip : strings.previewTooltip;
     updateOutlineVisibility();
+    renderChrome();
+    updateStats(true);
   }
 
   // ---- Outline -------------------------------------------------------------
@@ -331,6 +497,7 @@ function startApp(platform: Platform): void {
   $('#find-prev').addEventListener('click', () => step(-1));
   $('#find-next').addEventListener('click', () => step(1));
   $('#find-close').addEventListener('click', closeFind);
+  $('#find-open').addEventListener('click', () => (findbar.hidden ? openFind() : closeFind()));
 
   // ---- Outline width ---------------------------------------------------------
 
@@ -438,6 +605,7 @@ function startApp(platform: Platform): void {
       refreshEditHits(); // find offsets refer to the old text
     }
     updateTitle();
+    updateStats(true);
   }
 
   async function onOutsideChange(): Promise<void> {
@@ -480,6 +648,7 @@ function startApp(platform: Platform): void {
   async function save(): Promise<boolean> {
     if (!doc?.path) return false;
     saving = true;
+    renderChrome();
     try {
       await doc.save(platform.saveDocument);
       watcher.acknowledge(await platform.documentStamp(doc.path).catch(() => null));
@@ -490,6 +659,7 @@ function startApp(platform: Platform): void {
       return false;
     } finally {
       saving = false;
+      renderChrome();
     }
   }
 
@@ -533,6 +703,7 @@ function startApp(platform: Platform): void {
     ed.onChange((text) => {
       doc?.setBody(text);
       updateTitle();
+      updateStats();
       editTops = null;
       refreshSourceHeadings();
       refreshEditHits();
@@ -590,6 +761,12 @@ function startApp(platform: Platform): void {
     }
   }
 
+  async function newDocument(): Promise<void> {
+    if (!(await confirmLeave())) return;
+    const path = await platform.createDocument(strings.newDocumentName).catch((e) => (reportError(e), null));
+    if (path && (await loadPath(path))) await toggle(); // a new document opens ready to type in
+  }
+
   async function pickAndOpen(): Promise<void> {
     const path = await platform.pickFile();
     if (path) await openOther(path);
@@ -601,6 +778,7 @@ function startApp(platform: Platform): void {
     live?.focus();
   });
   $('#open').addEventListener('click', () => void pickAndOpen());
+  $('#new-doc').addEventListener('click', () => void newDocument());
 
   window.addEventListener('keydown', (e) => {
     // A reload would silently drop unsaved edits and the open document.
@@ -615,6 +793,7 @@ function startApp(platform: Platform): void {
     if (shortcut === 'save') void save();
     else if (shortcut === 'toggle') void toggle();
     else if (shortcut === 'open') void pickAndOpen();
+    else if (shortcut === 'new') void newDocument();
     else if (shortcut === 'close') void platform.closeWindow();
     else if (shortcut === 'outline') toggleOutline();
     else if (shortcut === 'find') openFind();
@@ -648,12 +827,6 @@ function startApp(platform: Platform): void {
 
   window.addEventListener('beforeunload', (e) => {
     if (doc?.dirty) e.preventDefault();
-  });
-
-  // Diagrams are drawn for one colour scheme; redraw them when the system switches.
-  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
-    resetMermaidTheme();
-    if (mode === 'read') void rerenderMermaid(article);
   });
 
   // Keep the webview from navigating to a file dropped outside our handler.
@@ -725,6 +898,10 @@ function startApp(platform: Platform): void {
     await platform.onFileDrop((paths) => {
       const first = paths.find(isMarkdownPath);
       if (first) void openOther(first);
+    });
+    await platform.onFileDrag((over) => {
+      document.body.classList.toggle('dragging', over);
+      $('#drop-overlay').hidden = !(over && doc);
     });
     await platform.onCloseRequested(confirmLeave);
     await platform.onFocus(() => void watcher.check());

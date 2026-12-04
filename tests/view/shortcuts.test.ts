@@ -6,6 +6,7 @@ const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shif
 });
 
 describe('matchShortcut', () => {
+  it('Ctrl+N is a new document', () => expect(matchShortcut(key('n', { ctrlKey: true }), false)).toBe('new'));
   it('Ctrl+S on Windows is save', () => expect(matchShortcut(key('s', { ctrlKey: true }), false)).toBe('save'));
   it('Cmd+S on mac is save', () => expect(matchShortcut(key('s', { metaKey: true }), true)).toBe('save'));
   it('Ctrl+S on mac is null', () => expect(matchShortcut(key('s', { ctrlKey: true }), true)).toBeNull());

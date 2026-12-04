@@ -1,4 +1,5 @@
 import { strings } from '../strings';
+import { currentTheme } from '../theme';
 
 export type MermaidRender = (id: string, code: string) => Promise<string>;
 
@@ -8,7 +9,7 @@ let initialized = false;
 const defaultRender: MermaidRender = async (id, code) => {
   const { default: mermaid } = await import('mermaid');
   if (!initialized) {
-    const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    const dark = currentTheme() === 'dark';
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',

@@ -1,17 +1,43 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
-import { drawSelection, EditorView, keymap } from '@codemirror/view';
-import { insertLink, toggleWrap } from './format';
+import { tags as t } from '@lezer/highlight';
+import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
+import {
+  cycleHeading,
+  insertCodeBlock,
+  insertImage,
+  insertLink,
+  insertTable,
+  toggleLinePrefix,
+  toggleNumberedList,
+  toggleWrap,
+} from './format';
 import './editor.css';
 import { editorContext, linkAt, livePreview } from './preview';
 import { FrontMatter, MathSyntax } from './syntax';
-import type { EditorContext, LiveEditor } from './types';
+import type { EditorContext, FormatCommand, LiveEditor } from './types';
+
+/** Colours for the source view; they come from the design tokens so both themes work. */
+const sourceHighlight = HighlightStyle.define([
+  { tag: [t.heading1, t.heading2, t.heading3, t.heading4, t.heading5, t.heading6], color: 'var(--accent)', fontWeight: '600' },
+  { tag: t.strong, fontWeight: '600' },
+  { tag: t.emphasis, fontStyle: 'italic' },
+  { tag: t.strikethrough, textDecoration: 'line-through' },
+  { tag: [t.link, t.url], color: 'var(--accent)' },
+  { tag: t.monospace, color: 'var(--hl-string)' },
+  { tag: t.quote, color: 'var(--quote)' },
+  { tag: [t.processingInstruction, t.contentSeparator], color: 'var(--hl-keyword)' },
+  { tag: t.list, color: 'var(--hl-number)' },
+  { tag: t.meta, color: 'var(--muted)' },
+]);
 
 class CodeMirrorEditor implements LiveEditor {
   readonly view: EditorView;
   readonly dom: HTMLElement;
   private readonly preview = new Compartment();
+  private readonly sourceView = new Compartment();
   private source = false;
   private changeListeners: ((text: string) => void)[] = [];
   private sourceListeners: ((on: boolean) => void)[] = [];
@@ -34,6 +60,8 @@ class CodeMirrorEditor implements LiveEditor {
       editorContext.of(this.ctx),
       EditorView.editorAttributes.of({ class: 'cm-md' }),
       this.preview.of(this.source ? [] : this.previewExtensions()),
+      this.sourceView.of(this.source ? this.sourceExtensions() : []),
+      highlightActiveLine(),
       keymap.of([
         { key: 'Mod-b', run: (v) => (v.dispatch(toggleWrap(v.state, '**')), true) },
         { key: 'Mod-i', run: (v) => (v.dispatch(toggleWrap(v.state, '*')), true) },
@@ -69,6 +97,32 @@ class CodeMirrorEditor implements LiveEditor {
         },
       }),
     ];
+  }
+
+  /** The plain-source view: line numbers and syntax colours. */
+  protected sourceExtensions(): Extension[] {
+    return [lineNumbers(), highlightActiveLineGutter(), syntaxHighlighting(sourceHighlight)];
+  }
+
+  runCommand(command: FormatCommand): void {
+    const v = this.view;
+    const s = v.state;
+    const spec = {
+      bold: () => toggleWrap(s, '**'),
+      italic: () => toggleWrap(s, '*'),
+      strike: () => toggleWrap(s, '~~'),
+      code: () => toggleWrap(s, '`'),
+      heading: () => cycleHeading(s),
+      link: () => insertLink(s),
+      image: () => insertImage(s),
+      quote: () => toggleLinePrefix(s, '> '),
+      codeBlock: () => insertCodeBlock(s),
+      bulletList: () => toggleLinePrefix(s, '- '),
+      numberedList: () => toggleNumberedList(s),
+      table: () => insertTable(s),
+    }[command]();
+    v.dispatch({ ...spec, scrollIntoView: true, userEvent: 'input' });
+    v.focus();
   }
 
   private createState(text: string): EditorState {
@@ -197,7 +251,12 @@ class CodeMirrorEditor implements LiveEditor {
 
   setSourceMode(on: boolean): void {
     this.source = on;
-    this.view.dispatch({ effects: this.preview.reconfigure(on ? [] : this.previewExtensions()) });
+    this.view.dispatch({
+      effects: [
+        this.preview.reconfigure(on ? [] : this.previewExtensions()),
+        this.sourceView.reconfigure(on ? this.sourceExtensions() : []),
+      ],
+    });
     this.sourceListeners.forEach((cb) => cb(on));
   }
 

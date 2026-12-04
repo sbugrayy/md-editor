@@ -5,6 +5,16 @@ Downloads are on the [Releases page](https://github.com/sbugrayy/mdot/releases).
 
 ## [Unreleased]
 
+### Design
+- A new look built on design tokens: dark first, with a derived light theme, Inter and JetBrains Mono, and
+  Lucide icons. Choose System, Dark or Light in the new settings panel (which also has the text size).
+- A redesigned start screen: logo, a drop zone that lights up while you drag a file over it, **New document**,
+  recent documents, and settings.
+- A top bar with the file name and unsaved-changes dot, a formatting toolbar while editing, and a status bar
+  with word, character and line counts and the save state.
+- The source view has line numbers and syntax colours; the current line is highlighted.
+- Dragging a file over an open document shows a "Drop to open" notice. `Ctrl/Cmd+N` creates a new document.
+
 - **The app is now called Mdot** (formerly md-editor), with a new document-page "Md." icon with a transparent background. The application id changed
   too, so install it as a new app; the old md-editor can be uninstalled. Settings (recent files, text size,
   window position) start fresh.

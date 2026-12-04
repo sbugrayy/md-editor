@@ -1,3 +1,18 @@
+/** Formatting actions the toolbar can run on the editor. */
+export type FormatCommand =
+  | 'bold'
+  | 'italic'
+  | 'strike'
+  | 'code'
+  | 'heading'
+  | 'link'
+  | 'image'
+  | 'quote'
+  | 'codeBlock'
+  | 'bulletList'
+  | 'numberedList'
+  | 'table';
+
 /** What the app needs from the editor. Implemented with CodeMirror in live.ts (lazy-loaded). */
 export interface LiveEditor {
   readonly dom: HTMLElement;
@@ -19,6 +34,8 @@ export interface LiveEditor {
   viewportHeight(): number;
   select(from: number, to: number, center?: boolean): void;
   selectedText(): string;
+  /** Applies a formatting action to the selection and keeps the focus in the editor. */
+  runCommand(command: FormatCommand): void;
   setSourceMode(on: boolean): void;
   isSourceMode(): boolean;
   onSourceModeChange(cb: (on: boolean) => void): void;

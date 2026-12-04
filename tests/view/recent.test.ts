@@ -15,10 +15,12 @@ describe('renderRecent', () => {
     expect(onOpen).toHaveBeenCalledWith('C:\\Users\\Ayşe\\Belgeler\\plan.md');
   });
 
-  it('renders nothing for an empty list', () => {
+  it('shows a hint instead of a list when nothing was opened yet', () => {
     const el = document.createElement('div');
     el.innerHTML = '<p>old</p>';
     renderRecent(el, [], vi.fn());
-    expect(el.innerHTML).toBe('');
+    expect(el.querySelector('ul')).toBeNull();
+    expect(el.querySelector('.recent-empty')?.textContent).toBe(strings.recentEmpty);
+    expect(el.textContent).not.toContain('old');
   });
 });

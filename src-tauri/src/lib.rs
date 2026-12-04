@@ -34,6 +34,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::read_document,
             commands::save_document,
+            commands::create_document,
             commands::open_document_window,
             commands::document_loaded,
             commands::take_pending_path,
