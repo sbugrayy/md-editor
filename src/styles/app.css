@@ -96,6 +96,10 @@ body {
   color: var(--muted);
 }
 .welcome p { margin: 0; font-size: 13px; }
+.welcome-logo { margin-bottom: 8px; border-radius: 16px; }
+.welcome-links { display: flex; gap: 8px; margin-top: 20px !important; font-size: 12px !important; }
+.link { padding: 0; font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.link:hover { color: var(--accent); text-decoration: underline; }
 .primary {
   padding: 8px 18px;
   font: 600 14px/20px inherit;

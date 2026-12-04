@@ -1,0 +1,35 @@
+name: Security audit
+
+# Separate from CI so a newly published advisory never blocks an unrelated pull request.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths: [package-lock.json, src-tauri/Cargo.lock, .github/workflows/audit.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Only what ships in the app. Fails on high/critical; low advisories with no fix are reported only.
+      - name: npm audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      # Fails on known vulnerabilities; "unmaintained" and "yanked" notices are warnings.
+      - name: cargo audit
+        run: cargo audit
+        working-directory: src-tauri

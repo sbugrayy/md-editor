@@ -29,7 +29,7 @@ test('renders sample doc with table, code, image, math and diagram', async ({ pa
   await expect(body.locator('img').first()).toBeVisible();
   await expect(body.locator('.katex').first()).toBeVisible();
   await expect(body.locator('.mermaid-diagram svg')).toBeVisible({ timeout: 15000 });
-  await expect(page).toHaveTitle('README.md — md-editor');
+  await expect(page).toHaveTitle('README.md — Mdot');
 });
 
 test('toggle to edit and back keeps edits', async ({ page }) => {
@@ -39,7 +39,7 @@ test('toggle to edit and back keeps edits', async ({ page }) => {
   await expect(page.locator('#toggle')).toHaveText('Preview');
   await editor.press(`${mod}+End`);
   await editor.pressSequentially('\n\n## Added heading\n');
-  await expect(page).toHaveTitle('• README.md — md-editor');
+  await expect(page).toHaveTitle('• README.md — Mdot');
   await page.keyboard.press(`${mod}+e`);
   await expect(page.locator('.markdown-body h2', { hasText: 'Added heading' })).toBeVisible();
   await expect(page.locator('#toggle')).toHaveText('Edit');
@@ -50,7 +50,7 @@ test('save clears dirty marker', async ({ page }) => {
   await content(page).press(`${mod}+End`);
   await content(page).pressSequentially('x');
   await page.keyboard.press(`${mod}+s`);
-  await expect(page).toHaveTitle('README.md — md-editor');
+  await expect(page).toHaveTitle('README.md — Mdot');
   const saved = await mock<{ path: string; contents: string }[]>(page, 'saved');
   expect(saved).toHaveLength(1);
   expect(saved[0].path).toBe('/sample/README.md');
@@ -109,12 +109,12 @@ test('reload keys, context menu and unload are blocked while edits are unsaved',
     };
   });
   expect(prevented).toEqual({ f5: true, ctrlR: true, contextMenu: true, beforeUnload: true });
-  await expect(page).toHaveTitle('• README.md — md-editor');
+  await expect(page).toHaveTitle('• README.md — Mdot');
 });
 
 test.describe('outline', () => {
   test('at the top of the page the first heading is active', async ({ page }) => {
-    await expect(page.locator('#outline li.active')).toHaveText('md-editor sample');
+    await expect(page.locator('#outline li.active')).toHaveText('Mdot sample');
   });
 
   test('outline lists headings and jumps to one', async ({ page }) => {
@@ -220,11 +220,21 @@ test('welcome screen lists recently opened files', async ({ page }) => {
   await expect(page.locator('.markdown-body h1')).toBeVisible();
 });
 
+test('welcome screen links open the issue form and the project page', async ({ page }) => {
+  await page.goto('/?welcome');
+  await page.locator('#link-issues').click();
+  await page.locator('#link-project').click();
+  expect(await mock<string[]>(page, 'openedUrls')).toEqual([
+    'https://github.com/sbugrayy/mdot/issues/new/choose',
+    'https://github.com/sbugrayy/mdot',
+  ]);
+});
+
 test.describe('external changes', () => {
   test('clean document reloads after an external change', async ({ page }) => {
     await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Changed outside\n\nNew text.\n'));
     await expect(page.locator('.markdown-body h1')).toHaveText('Changed outside', { timeout: 4000 });
-    await expect(page).toHaveTitle('README.md — md-editor');
+    await expect(page).toHaveTitle('README.md — Mdot');
     expect(await mock<string[]>(page, 'reloadAsked')).toEqual([]);
   });
 
@@ -235,7 +245,7 @@ test.describe('external changes', () => {
     await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Theirs\n'));
     await expect.poll(() => mock<string[]>(page, 'reloadAsked'), { timeout: 4000 }).toEqual(['README.md']);
     await expect.poll(() => edText(page)).toMatch(/MINE$/);
-    await expect(page).toHaveTitle('• README.md — md-editor');
+    await expect(page).toHaveTitle('• README.md — Mdot');
   });
 
   test('saving does not count as an outside change', async ({ page }) => {
@@ -319,7 +329,7 @@ test.describe('review fixes', () => {
     await other.goto('/?file=/sample/edge.md');
     await expect(other.locator('.markdown-body h1')).toHaveText('Edge cases');
     await page.keyboard.press(`${mod}+=`);
-    const recent = await page.evaluate(() => JSON.parse(localStorage.getItem('md-editor.prefs')!).recent);
+    const recent = await page.evaluate(() => JSON.parse(localStorage.getItem('mdot.prefs')!).recent);
     expect(recent).toContain('/sample/edge.md');
     expect(recent).toContain('/sample/README.md');
   });
@@ -328,7 +338,7 @@ test.describe('review fixes', () => {
 test.describe('update notice', () => {
   const newer = {
     tag_name: 'v9.9.9',
-    html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v9.9.9',
+    html_url: 'https://github.com/sbugrayy/mdot/releases/tag/v9.9.9',
     draft: false,
     prerelease: false,
   };
@@ -336,7 +346,7 @@ test.describe('update notice', () => {
     await page.addInitScript((r) => {
       // Start each test from a clean state, once (a reload keeps what the test did).
       if (!sessionStorage.getItem('prefs-cleared')) {
-        localStorage.removeItem('md-editor.prefs');
+        localStorage.removeItem('mdot.prefs');
         sessionStorage.setItem('prefs-cleared', '1');
       }
       localStorage.setItem('mock.latestRelease', JSON.stringify(r));
@@ -510,10 +520,10 @@ test.describe('review fixes: positions and update bar', () => {
   test('Download also hides the bar in new windows for a day', async ({ page }) => {
     await page.addInitScript(() => {
       if (!sessionStorage.getItem('prefs-cleared')) {
-        localStorage.removeItem('md-editor.prefs');
+        localStorage.removeItem('mdot.prefs');
         sessionStorage.setItem('prefs-cleared', '1');
       }
-      localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v9.9.9', draft: false, prerelease: false }));
+      localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/sbugrayy/mdot/releases/tag/v9.9.9', draft: false, prerelease: false }));
     });
     await page.goto('/');
     await page.locator('#update-download').click();
@@ -526,10 +536,10 @@ test.describe('review fixes: positions and update bar', () => {
   test('Later in one window hides the bar in the others', async ({ page, context }) => {
     await context.addInitScript(() => {
       if (!sessionStorage.getItem('prefs-cleared')) {
-        localStorage.removeItem('md-editor.prefs');
+        localStorage.removeItem('mdot.prefs');
         sessionStorage.setItem('prefs-cleared', '1');
       }
-      localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v9.9.9', draft: false, prerelease: false }));
+      localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/sbugrayy/mdot/releases/tag/v9.9.9', draft: false, prerelease: false }));
     });
     await page.goto('/');
     await expect(page.locator('#update-bar')).toBeVisible();
@@ -574,7 +584,7 @@ test.describe('live editor widgets', () => {
   test('clicking a task box toggles [ ] in the text', async ({ page }) => {
     await page.locator('#editor .cm-task-box').nth(1).click();
     await expect.poll(() => edText(page)).toContain('- [x] Take over the world');
-    await expect(page).toHaveTitle('• README.md — md-editor');
+    await expect(page).toHaveTitle('• README.md — Mdot');
   });
 
   test('clicking a rendered table shows its Markdown for editing', async ({ page }) => {

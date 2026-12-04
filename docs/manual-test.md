@@ -11,11 +11,11 @@ Use a test folder containing:
 | # | Step | Expected |
 |---|------|----------|
 | 1 | Install the package for this OS | Installs without errors (macOS/Windows: unsigned-app warning, see README) |
-| 2 | Make md-editor the default app for `.md` (see README) | `.md` files show md-editor as their app |
-| 3 | Double-click `notes.md` | Opens in reading mode; title `notes.md — md-editor` |
+| 2 | Make Mdot the default app for `.md` (see README) | `.md` files show Mdot as their app |
+| 3 | Double-click `notes.md` | Opens in reading mode; title `notes.md — Mdot` |
 | 4 | Look at the document | Table, highlighted code, image, math and diagram all render |
 | 5 | Double-click `other.md` while `notes.md` is open | A second window opens (macOS: same app, second window) |
-| 6 | Start md-editor without a file | Welcome screen with **Open a Markdown file** |
+| 6 | Start Mdot without a file | Welcome screen with **Open a Markdown file** |
 | 7 | Drag `notes.md` onto the welcome window | The file opens in that window |
 | 8 | Click `https://…` link | Opens in the default browser, not inside the app |
 | 9 | Click `[other](other.md)` | `other.md` opens in a new window |
@@ -32,7 +32,7 @@ Use a test folder containing:
 | 20 | Open a file in a folder with spaces and non-ASCII letters (`Notlarım/a b.md`) with `![](resim%201.png)` and `![](görsel.png)` | Both images show |
 | 21 | Open a document with a broken ` ```mermaid ` block | An error box replaces that diagram only; nothing else appears on the page |
 | 22 | Windows: open a `.md` file from a network share (`\\server\share\…`) with a relative image | Image shows; links to other `.md` files open |
-| 23 | Terminal: `cd` into the test folder and run `md-editor notes.md` | Opens with images showing |
+| 23 | Terminal: `cd` into the test folder and run `Mdot notes.md` | Opens with images showing |
 | 24 | A document with `<form action="https://example.com"><button>Go</button></form>` | No form or button is shown; the window never navigates away |
 | 25 | Open a long document; scroll | Outline on the left highlights the section being read; clicking a heading jumps to it |
 | 26 | `Ctrl/Cmd+Shift+L`, restart the app | Outline hidden and still hidden after restart; `Ctrl/Cmd+Shift+L` shows it again |
@@ -49,7 +49,7 @@ Use a test folder containing:
 | 37 | Set the system language to Turkish | Buttons, messages and dialogs are Turkish ("Düzenle", "Kaydet / Kaydetme / İptal") |
 | 38 | Switch system light/dark with a diagram open | Diagram redraws in the new theme |
 | 39 | Edit one line of a file that mixes CRLF and LF, save, `git diff` | Only that line changed |
-| 40 | Run an older version while a newer release is published | Bar at the top: "md-editor X.Y.Z is available"; Download opens the release page in the browser |
+| 40 | Run an older version while a newer release is published | Bar at the top: "Mdot X.Y.Z is available"; Download opens the release page in the browser |
 | 41 | Click "Later", restart the same day | No bar until the next day |
 | 42 | Start with no internet | No bar, no delay, no error |
 | 43 | Drag the line between outline and document; restart; double-click the line | Width follows the mouse (160 px to half the window), is remembered, and resets to 240 px |

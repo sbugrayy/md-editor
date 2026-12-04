@@ -1,10 +1,16 @@
 # Changelog
 
-All notable changes to md-editor. Versions follow [Semantic Versioning](https://semver.org/).
-Downloads are on the [Releases page](https://github.com/sbugrayy/md-editor/releases).
+All notable changes to Mdot. Versions follow [Semantic Versioning](https://semver.org/).
+Downloads are on the [Releases page](https://github.com/sbugrayy/mdot/releases).
 
 ## [Unreleased]
 
+- **The app is now called Mdot** (formerly md-editor), with a new "Md." icon. The application id changed
+  too, so install it as a new app; the old md-editor can be uninstalled. Settings (recent files, text size,
+  window position) start fresh.
+- The start screen links to the issue form and the project page.
+- Issue forms, weekly dependency updates (Dependabot) and a weekly security audit of the npm and Rust
+  dependencies.
 - Third-party license notices are installed with the app and checked in CI.
 - Privacy and security information in the README; `SECURITY.md`.
 
@@ -45,7 +51,7 @@ Downloads are on the [Releases page](https://github.com/sbugrayy/md-editor/relea
 - Plain-text edit mode that keeps line endings and encoding exactly.
 - Installers under 10 MB for every platform.
 
-[Unreleased]: https://github.com/sbugrayy/md-editor/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/sbugrayy/md-editor/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/sbugrayy/md-editor/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/sbugrayy/md-editor/releases/tag/v0.1.0
+[Unreleased]: https://github.com/sbugrayy/mdot/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/sbugrayy/mdot/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/sbugrayy/mdot/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/sbugrayy/mdot/releases/tag/v0.1.0

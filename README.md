@@ -1,12 +1,14 @@
-# md-editor
+<p align="center"><img src="docs/images/logo.svg" width="96" alt="Mdot logo"></p>
+
+# Mdot
 
 A tiny Markdown viewer with a plain-text edit mode, for Windows, macOS and Linux.
 Double-click a `.md` file and read it properly rendered: tables, highlighted code, images,
 math (KaTeX) and diagrams (Mermaid). Press `Ctrl+E` (`Cmd+E` on macOS) to edit it in place,
-Typora-style, and `Ctrl+S` to save. Each installer is under **10 MB**, because md-editor uses the web view
+Typora-style, and `Ctrl+S` to save. Each installer is under **10 MB**, because Mdot uses the web view
 that already ships with your operating system instead of bundling a browser.
 
-![md-editor showing a Markdown document](docs/images/screenshot-light.png)
+![Mdot showing a Markdown document](docs/images/screenshot-light.png)
 
 ## Features
 
@@ -24,41 +26,41 @@ that already ships with your operating system instead of bundling a browser.
 
 ## Download
 
-Get the latest version from the [Releases page](https://github.com/sbugrayy/md-editor/releases).
+Get the latest version from the [Releases page](https://github.com/sbugrayy/mdot/releases).
 
 | System | File |
 |---|---|
-| Windows 10/11 | `md-editor_x.y.z_x64-setup.exe` or `md-editor_x.y.z_x64_en-US.msi` |
-| macOS (Apple Silicon: M1 and newer) | `md-editor_x.y.z_aarch64.dmg` |
-| macOS (Intel) | `md-editor_x.y.z_x64.dmg` |
-| Ubuntu, Debian, Mint… | `md-editor_x.y.z_amd64.deb` |
-| Fedora, openSUSE… | `md-editor-x.y.z-1.x86_64.rpm` |
+| Windows 10/11 | `Mdot_x.y.z_x64-setup.exe` or `Mdot_x.y.z_x64_en-US.msi` |
+| macOS (Apple Silicon: M1 and newer) | `Mdot_x.y.z_aarch64.dmg` |
+| macOS (Intel) | `Mdot_x.y.z_x64.dmg` |
+| Ubuntu, Debian, Mint… | `Mdot_x.y.z_amd64.deb` |
+| Fedora, openSUSE… | `Mdot-x.y.z-1.x86_64.rpm` |
 
 Other Linux distributions: [build from source](#build-from-source). There is no AppImage, because
 an AppImage would have to bundle the whole web engine (70 MB+).
 
 ### First launch: unsigned app warning
 
-md-editor is free and open source and is not code-signed, so your system will warn you once.
+Mdot is free and open source and is not code-signed, so your system will warn you once.
 
 - **macOS:** right-click the app in *Applications* → **Open** → **Open**. If macOS says the app is
   "damaged", run this once in Terminal:
   ```bash
-  xattr -dr com.apple.quarantine "/Applications/md-editor.app"
+  xattr -dr com.apple.quarantine "/Applications/Mdot.app"
   ```
 - **Windows:** on the blue SmartScreen dialog click **More info** → **Run anyway**.
   On older Windows 10 installs without the Edge WebView2 runtime, the installer downloads it.
 
-### Make md-editor the default app for `.md` files
+### Make Mdot the default app for `.md` files
 
-- **Windows:** right-click a `.md` file → **Open with** → **Choose another app** → **md-editor** →
+- **Windows:** right-click a `.md` file → **Open with** → **Choose another app** → **Mdot** →
   tick **Always use this app**.
-- **macOS:** select a `.md` file in Finder → **File** → **Get Info** → **Open with:** md-editor →
+- **macOS:** select a `.md` file in Finder → **File** → **Get Info** → **Open with:** Mdot →
   **Change All…**
-- **Linux:** right-click a `.md` file → **Open With…** / **Properties** → choose md-editor and set
+- **Linux:** right-click a `.md` file → **Open With…** / **Properties** → choose Mdot and set
   it as default. From a terminal:
   ```bash
-  xdg-mime default md-editor.desktop text/markdown
+  xdg-mime default Mdot.desktop text/markdown
   ```
 
 ## Keyboard shortcuts
@@ -122,13 +124,20 @@ A manual checklist for each release is in [docs/manual-test.md](docs/manual-test
 Push a tag such as `v0.1.0`. GitHub Actions builds every installer, checks that each is under
 10 MB, and attaches them to a **draft** release that you publish by hand.
 
+## Help and contact
+
+- **Something broken or missing?** [Open an issue](https://github.com/sbugrayy/mdot/issues/new/choose)
+  (the start screen of the app links here too). Please say which version and operating system you use.
+- **Questions and ideas:** [Discussions](https://github.com/sbugrayy/mdot/discussions).
+- **Security problems:** report them privately, see [SECURITY.md](SECURITY.md).
+
 ## Privacy
 
-md-editor has no accounts, no analytics and no telemetry. Your documents never leave your computer.
+Mdot has no accounts, no analytics and no telemetry. Your documents never leave your computer.
 It connects to the internet only in these cases:
 
 - **Update check:** at most once a day it asks GitHub
-  (`api.github.com/repos/sbugrayy/md-editor/releases/latest`) whether a newer version exists.
+  (`api.github.com/repos/sbugrayy/mdot/releases/latest`) whether a newer version exists.
   Like any web request this shows GitHub your IP address; nothing about you or your files is sent.
 - **Images in your documents** whose address starts with `http://` or `https://` are loaded from that address.
 - **Links** you open go to your web browser.
@@ -139,7 +148,7 @@ See [SECURITY.md](SECURITY.md) for how to report a security problem.
 
 ## License
 
-md-editor is free software under the [GNU General Public License v3.0](LICENSE).
+Mdot is free software under the [GNU General Public License v3.0](LICENSE).
 It includes open-source libraries under their own licenses; see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (also installed with the app). Run `npm run notices`
 to regenerate that file after changing dependencies; CI fails if it is out of date.

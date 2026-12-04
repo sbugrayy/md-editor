@@ -4,7 +4,7 @@ import { compareVersions, needsCheck, parseLatestRelease, updateToShow, type Upd
 const DAY = 86_400_000;
 const release = (over: Record<string, unknown> = {}) => ({
   tag_name: 'v0.3.0',
-  html_url: 'https://github.com/sbugrayy/md-editor/releases/tag/v0.3.0',
+  html_url: 'https://github.com/sbugrayy/mdot/releases/tag/v0.3.0',
   draft: false,
   prerelease: false,
   ...over,
@@ -22,7 +22,7 @@ describe('update check', () => {
   it('parseLatestRelease accepts a published release', () => {
     expect(parseLatestRelease(release())).toEqual({
       version: '0.3.0',
-      url: 'https://github.com/sbugrayy/md-editor/releases/tag/v0.3.0',
+      url: 'https://github.com/sbugrayy/mdot/releases/tag/v0.3.0',
     });
   });
 
@@ -45,7 +45,7 @@ describe('update check', () => {
   });
 
   it('updateToShow', () => {
-    const latest = { version: '0.3.0', url: 'https://github.com/sbugrayy/md-editor/releases/tag/v0.3.0' };
+    const latest = { version: '0.3.0', url: 'https://github.com/sbugrayy/mdot/releases/tag/v0.3.0' };
     const base: UpdateState = { lastCheck: 0, latest, snoozed: null };
     expect(updateToShow('0.2.0', base, 10)).toEqual(latest);
     expect(updateToShow('0.3.0', base, 10)).toBeNull();

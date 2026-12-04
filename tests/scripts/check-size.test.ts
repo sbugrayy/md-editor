@@ -21,7 +21,7 @@ describe('check-size', () => {
     file(root, 'release/bundle/macos/a.app/Contents/MacOS/x', 5);
     file(root, 'release/bundle/deb/a.deb', 6);
     file(root, 'release/bundle/rpm/a.rpm', 7);
-    file(root, 'release/md-editor.exe', 8);
+    file(root, 'release/Mdot.exe', 8);
     file(root, 'aarch64-apple-darwin/release/bundle/dmg/a.dmg', 9);
     const found = findInstallers(root)
       .map((f: { name: string; size: number }) => `${f.name}:${f.size}`)
@@ -43,36 +43,36 @@ describe('release download table', async () => {
   // @ts-expect-error plain .mjs script without type declarations
   const { downloadTable } = await import('../../scripts/check-size.mjs');
   const assets = [
-    { name: 'md-editor_0.2.0_amd64.deb', size: 4_487_062 },
-    { name: 'md-editor_0.2.0_x64_en-US.msi', size: 4_288_512 },
-    { name: 'md-editor_0.2.0_x64.dmg', size: 4_223_259 },
-    { name: 'md-editor-0.2.0-1.x86_64.rpm', size: 4_492_361 },
-    { name: 'md-editor_0.2.0_x64-setup.exe', size: 3_721_928 },
-    { name: 'md-editor_0.2.0_aarch64.dmg', size: 4_119_173 },
-    { name: 'md-editor_aarch64.app.tar.gz', size: 1 },
+    { name: 'Mdot_0.2.0_amd64.deb', size: 4_487_062 },
+    { name: 'Mdot_0.2.0_x64_en-US.msi', size: 4_288_512 },
+    { name: 'Mdot_0.2.0_x64.dmg', size: 4_223_259 },
+    { name: 'Mdot-0.2.0-1.x86_64.rpm', size: 4_492_361 },
+    { name: 'Mdot_0.2.0_x64-setup.exe', size: 3_721_928 },
+    { name: 'Mdot_0.2.0_aarch64.dmg', size: 4_119_173 },
+    { name: 'Mdot_aarch64.app.tar.gz', size: 1 },
   ];
 
   it('lists installers by system, in a fixed order, with download links', () => {
-    const { table } = downloadTable(assets, 'sbugrayy/md-editor', 'v0.2.0');
+    const { table } = downloadTable(assets, 'sbugrayy/mdot', 'v0.2.0');
     const rows = table.split('\n').slice(2);
     expect(rows).toEqual([
-      '| 🪟 Windows 10/11 — installer | [md-editor_0.2.0_x64-setup.exe](https://github.com/sbugrayy/md-editor/releases/download/v0.2.0/md-editor_0.2.0_x64-setup.exe) | 3.72 MB |',
-      '| 🪟 Windows 10/11 — MSI | [md-editor_0.2.0_x64_en-US.msi](https://github.com/sbugrayy/md-editor/releases/download/v0.2.0/md-editor_0.2.0_x64_en-US.msi) | 4.29 MB |',
-      '| 🍎 macOS — Apple Silicon (M1 and newer) | [md-editor_0.2.0_aarch64.dmg](https://github.com/sbugrayy/md-editor/releases/download/v0.2.0/md-editor_0.2.0_aarch64.dmg) | 4.12 MB |',
-      '| 🍎 macOS — Intel | [md-editor_0.2.0_x64.dmg](https://github.com/sbugrayy/md-editor/releases/download/v0.2.0/md-editor_0.2.0_x64.dmg) | 4.22 MB |',
-      '| 🐧 Linux — Ubuntu, Debian, Mint (.deb) | [md-editor_0.2.0_amd64.deb](https://github.com/sbugrayy/md-editor/releases/download/v0.2.0/md-editor_0.2.0_amd64.deb) | 4.49 MB |',
-      '| 🐧 Linux — Fedora, openSUSE (.rpm) | [md-editor-0.2.0-1.x86_64.rpm](https://github.com/sbugrayy/md-editor/releases/download/v0.2.0/md-editor-0.2.0-1.x86_64.rpm) | 4.49 MB |',
+      '| 🪟 Windows 10/11 — installer | [Mdot_0.2.0_x64-setup.exe](https://github.com/sbugrayy/mdot/releases/download/v0.2.0/Mdot_0.2.0_x64-setup.exe) | 3.72 MB |',
+      '| 🪟 Windows 10/11 — MSI | [Mdot_0.2.0_x64_en-US.msi](https://github.com/sbugrayy/mdot/releases/download/v0.2.0/Mdot_0.2.0_x64_en-US.msi) | 4.29 MB |',
+      '| 🍎 macOS — Apple Silicon (M1 and newer) | [Mdot_0.2.0_aarch64.dmg](https://github.com/sbugrayy/mdot/releases/download/v0.2.0/Mdot_0.2.0_aarch64.dmg) | 4.12 MB |',
+      '| 🍎 macOS — Intel | [Mdot_0.2.0_x64.dmg](https://github.com/sbugrayy/mdot/releases/download/v0.2.0/Mdot_0.2.0_x64.dmg) | 4.22 MB |',
+      '| 🐧 Linux — Ubuntu, Debian, Mint (.deb) | [Mdot_0.2.0_amd64.deb](https://github.com/sbugrayy/mdot/releases/download/v0.2.0/Mdot_0.2.0_amd64.deb) | 4.49 MB |',
+      '| 🐧 Linux — Fedora, openSUSE (.rpm) | [Mdot-0.2.0-1.x86_64.rpm](https://github.com/sbugrayy/mdot/releases/download/v0.2.0/Mdot-0.2.0-1.x86_64.rpm) | 4.49 MB |',
     ]);
     expect(table.split('\n')[0]).toBe('| System | File | Size |');
   });
 
   it('flags installers over the 10 MB budget and lists unknown installers last', () => {
     const { table, over, count } = downloadTable(
-      [{ name: 'md-editor_0.3.0_aarch64.dmg', size: 12_000_000 }, { name: 'extra.exe', size: 5 }],
+      [{ name: 'Mdot_0.3.0_aarch64.dmg', size: 12_000_000 }, { name: 'extra.exe', size: 5 }],
       'o/r',
       'v0.3.0',
     );
-    expect(over).toEqual(['md-editor_0.3.0_aarch64.dmg']);
+    expect(over).toEqual(['Mdot_0.3.0_aarch64.dmg']);
     expect(count).toBe(2);
     expect(table).toContain('| 12.00 MB ⚠️ over the 10 MB budget |');
     expect(table.split('\n').at(-1)).toContain('| Other | [extra.exe]');

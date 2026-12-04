@@ -25,6 +25,7 @@ import { clearHighlight, findAll, highlight } from './view/search';
 import { elementForLine, pixelOffsetForLine, topSourceLine } from './view/position';
 import { renderRecent } from './view/recent';
 import { isReloadKey, matchShortcut } from './view/shortcuts';
+import { ISSUES_URL, REPO_URL } from './links';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -107,6 +108,14 @@ function startApp(platform: Platform): void {
 
   $('#open').textContent = strings.openFile;
   $('#drop-hint').textContent = strings.dropHint;
+  for (const [id, text, url] of [
+    ['#link-issues', strings.reportIssue, ISSUES_URL],
+    ['#link-project', strings.projectPage, REPO_URL],
+  ] as const) {
+    const btn = $(id);
+    btn.textContent = text;
+    btn.addEventListener('click', () => platform.openUrl(url).catch(reportError));
+  }
 
   function updateTitle(): void {
     const name = doc?.fileName;
@@ -708,7 +717,7 @@ function startApp(platform: Platform): void {
 
   // Another window said "Later" or "Download": follow along.
   window.addEventListener('storage', (e) => {
-    if (e.key === null || e.key === 'md-editor.prefs') showUpdateBar();
+    if (e.key === null || e.key === 'mdot.prefs') showUpdateBar();
   });
 
   void (async () => {

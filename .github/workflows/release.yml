@@ -24,10 +24,10 @@ jobs:
         run: |
           # Re-runs reuse the draft for this tag instead of making another one.
           id=$(gh api "repos/$REPO/releases?per_page=30" \
-            --jq "[.[] | select(.draft and (.tag_name == \"$TAG\" or .name == \"md-editor $TAG\"))][0].id")
+            --jq "[.[] | select(.draft and (.tag_name == \"$TAG\" or .name == \"Mdot $TAG\"))][0].id")
           if [ -z "$id" ] || [ "$id" = "null" ]; then
             id=$(gh api -X POST "repos/$REPO/releases" \
-              -f tag_name="$TAG" -f name="md-editor $TAG" -F draft=true \
+              -f tag_name="$TAG" -f name="Mdot $TAG" -F draft=true \
               -f body='See the README for installation steps. The apps are not code-signed, so macOS and Windows show a warning on first launch.' \
               --jq '.id')
           fi

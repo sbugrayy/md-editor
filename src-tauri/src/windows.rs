@@ -67,7 +67,7 @@ pub fn open_document_window<R: Runtime>(app: &AppHandle<R>, path: Option<String>
         }
     }
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
-        .title("md-editor")
+        .title("Mdot")
         .min_inner_size(400.0, 300.0)
         .on_navigation(is_app_url);
     let builder = match initial_geometry(app) {
