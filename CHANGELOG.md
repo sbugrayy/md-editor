@@ -5,7 +5,7 @@ Downloads are on the [Releases page](https://github.com/sbugrayy/mdot/releases).
 
 ## [Unreleased]
 
-- **The app is now called Mdot** (formerly md-editor), with a new "Md." icon. The application id changed
+- **The app is now called Mdot** (formerly md-editor), with a new document-page "Md." icon. The application id changed
   too, so install it as a new app; the old md-editor can be uninstalled. Settings (recent files, text size,
   window position) start fresh.
 - The start screen links to the issue form and the project page.
