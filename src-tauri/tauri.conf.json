@@ -70,6 +70,10 @@
         ],
         "desktopTemplate": "linux/md-editor.desktop"
       }
+    },
+    "resources": {
+      "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+      "../LICENSE": "LICENSE"
     }
   }
 }

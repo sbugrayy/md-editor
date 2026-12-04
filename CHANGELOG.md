@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to md-editor. Versions follow [Semantic Versioning](https://semver.org/).
+Downloads are on the [Releases page](https://github.com/sbugrayy/md-editor/releases).
+
+## [Unreleased]
+
+- Third-party license notices are installed with the app and checked in CI.
+- Privacy and security information in the README; `SECURITY.md`.
+
+## [0.3.0] - 2026-12-03
+
+### Added
+- Typora-style editing: headings, bold, links, images, tables, math and diagrams are shown while you
+  edit; Markdown marks appear only where the cursor is.
+- Formatting shortcuts in the editor: `Ctrl/Cmd+B` bold, `I` italic, `K` link, `` ` `` inline code.
+- Source view (`Ctrl/Cmd+/` or the Source button) with every Markdown mark visible.
+- In-app notice when a new version is published, with a button to the download page.
+- The outline can be resized by dragging its edge (or with the arrow keys); its text follows the zoom.
+
+### Changed
+- The outline toggle moved from `Ctrl/Cmd+B` to `Ctrl/Cmd+Shift+L` (`Ctrl/Cmd+B` now means bold).
+- Switching between reading and editing keeps your place, including inside long lists, tables and
+  code blocks and at the end of the document.
+
+## [0.2.0] - 2026-12-02
+
+### Added
+- Outline of the document's headings, with the current section highlighted.
+- Find in document (`Ctrl/Cmd+F`), aware of Turkish `İ`/`ı`.
+- Text zoom (`Ctrl/Cmd +/-/0`), remembered.
+- Window size and position are remembered.
+- Automatic reload when another program changes the file (asks first if you have unsaved edits).
+- Copy button on code blocks; recent files on the start screen.
+- Turkish interface, chosen from the system language.
+
+### Fixed
+- Diagrams follow light/dark theme changes; mixed CRLF/LF files keep each unchanged line's ending.
+
+## [0.1.0] - 2026-12-01
+
+### Added
+- First release: opens `.md` / `.markdown` files with a double-click on Windows, macOS and Linux.
+- GitHub-style rendering with tables, highlighted code, images, math (KaTeX) and diagrams (Mermaid).
+- Plain-text edit mode that keeps line endings and encoding exactly.
+- Installers under 10 MB for every platform.
+
+[Unreleased]: https://github.com/sbugrayy/md-editor/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/sbugrayy/md-editor/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/sbugrayy/md-editor/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/sbugrayy/md-editor/releases/tag/v0.1.0

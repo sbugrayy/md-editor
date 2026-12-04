@@ -41,6 +41,9 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Third-party notices are up to date
+        run: node scripts/third-party-notices.mjs --check
+
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test
