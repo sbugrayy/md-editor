@@ -122,6 +122,24 @@ A manual checklist for each release is in [docs/manual-test.md](docs/manual-test
 Push a tag such as `v0.1.0`. GitHub Actions builds every installer, checks that each is under
 10 MB, and attaches them to a **draft** release that you publish by hand.
 
+## Privacy
+
+md-editor has no accounts, no analytics and no telemetry. Your documents never leave your computer.
+It connects to the internet only in these cases:
+
+- **Update check:** at most once a day it asks GitHub
+  (`api.github.com/repos/sbugrayy/md-editor/releases/latest`) whether a newer version exists.
+  Like any web request this shows GitHub your IP address; nothing about you or your files is sent.
+- **Images in your documents** whose address starts with `http://` or `https://` are loaded from that address.
+- **Links** you open go to your web browser.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for how to report a security problem.
+
 ## License
 
-[GPL-3.0](LICENSE)
+md-editor is free software under the [GNU General Public License v3.0](LICENSE).
+It includes open-source libraries under their own licenses; see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (also installed with the app). Run `npm run notices`
+to regenerate that file after changing dependencies; CI fails if it is out of date.
