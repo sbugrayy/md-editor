@@ -1,4 +1,4 @@
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, redo, selectAll, undo } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
@@ -129,6 +129,29 @@ class CodeMirrorEditor implements LiveEditor {
     }[command]();
     v.dispatch({ ...spec, scrollIntoView: true, userEvent: 'input' });
     v.focus();
+  }
+
+  runEdit(action: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'): void {
+    const v = this.view;
+    v.focus();
+    if (action === 'undo') undo(v);
+    else if (action === 'redo') redo(v);
+    else if (action === 'selectAll') selectAll(v);
+    else if (action === 'paste') {
+      void navigator.clipboard
+        ?.readText()
+        .then((t) => v.dispatch({ ...v.state.replaceSelection(t), userEvent: 'input.paste', scrollIntoView: true }))
+        .catch(() => {});
+    } else {
+      const { from, to } = v.state.selection.main;
+      if (from === to) return;
+      void navigator.clipboard
+        ?.writeText(v.state.sliceDoc(from, to))
+        .then(() => {
+          if (action === 'cut') v.dispatch({ changes: { from, to }, userEvent: 'delete.cut', scrollIntoView: true });
+        })
+        .catch(() => {});
+    }
   }
 
   private createState(text: string): EditorState {

@@ -4,6 +4,8 @@ import { DocState } from './document/state';
 import { FileWatcher } from './document/watch';
 import { Tabs } from './document/tabs';
 import { renderTabBar } from './view/tabbar';
+import { buildMenus, type MenuContext } from './view/menu';
+import { mountMenuBar } from './view/menubar';
 import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs, ZOOM_STEPS } from './prefs';
 import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markdown/mermaid';
 import { renderMarkdown } from './markdown/render';
@@ -951,6 +953,128 @@ function startApp(platform: Platform): void {
     else if (shortcut === 'zoomIn') zoom(1);
     else if (shortcut === 'zoomOut') zoom(-1);
     else if (shortcut === 'zoomReset') zoom(0);
+  });
+
+  // ---- Menu bar, About and toast ---------------------------------------------------
+
+  function menuContext(): MenuContext {
+    return {
+      isMac: platform.isMac,
+      hasDoc: doc !== null,
+      editing: mode === 'edit',
+      split: false,
+      canSplit: !isNarrow(),
+      source: live?.isSourceMode() ?? false,
+      outlineAvailable: doc !== null && headings.length >= 2,
+      outlineOpen: !outlineNav.hidden,
+      theme: prefs.theme,
+      recent: loadPrefs(storage()).recent,
+    };
+  }
+
+  function editAction(action: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'): void {
+    if (mode === 'edit' && live) return live.runEdit(action);
+    if (action === 'copy') document.execCommand('copy');
+    else if (action === 'selectAll') {
+      const range = document.createRange();
+      range.selectNodeContents(article);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(text: string): void {
+    const el = $('#toast');
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => (el.hidden = true), 3500);
+  }
+
+  const aboutEl = $('#about');
+  let aboutReturn: HTMLElement | null = null;
+  function closeAbout(): void {
+    aboutEl.hidden = true;
+    aboutReturn?.focus();
+  }
+  function showAbout(): void {
+    aboutReturn = document.activeElement as HTMLElement | null;
+    setText('#about-title', strings.appName);
+    setText('#about-desc', strings.aboutDescription);
+    setText('#about-license', strings.aboutLicense);
+    setText('#about-project', strings.projectPage);
+    setText('#about-issues', strings.reportIssue);
+    setText('#about-close', strings.closeDialog);
+    $('#about-logo').replaceChildren($('.wl-logo').cloneNode(true));
+    aboutEl.hidden = false;
+    $('#about-close').focus();
+  }
+  void platform.appVersion().then((v) => setText('#about-version', strings.version(v)));
+  $('#about-close').addEventListener('click', closeAbout);
+  $('#about-project').addEventListener('click', () => platform.openUrl(REPO_URL).catch(reportError));
+  $('#about-issues').addEventListener('click', () => platform.openUrl(ISSUES_URL).catch(reportError));
+  aboutEl.addEventListener('mousedown', (e) => {
+    if (e.target === aboutEl) closeAbout();
+  });
+  aboutEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeAbout();
+    } else if (e.key === 'Tab') {
+      const focusable = [...aboutEl.querySelectorAll<HTMLElement>('button')];
+      const i = focusable.indexOf(document.activeElement as HTMLElement);
+      const next = focusable[(i + (e.shiftKey ? -1 : 1) + focusable.length) % focusable.length];
+      e.preventDefault();
+      next.focus();
+    }
+  });
+
+  /** "Check for updates": ignores the once-a-day limit and an earlier "Later". */
+  async function checkUpdateNow(): Promise<void> {
+    try {
+      const latest = parseLatestRelease(await platform.fetchLatestRelease());
+      const state = { ...loadPrefs(storage()).update, lastCheck: Date.now(), latest, snoozed: null };
+      persist({ update: state });
+      appVersion = await platform.appVersion();
+      showUpdateBar();
+      if (!updateToShow(appVersion, state, Date.now())) toast(strings.upToDate);
+    } catch {
+      toast(strings.updateCheckFailed);
+    }
+  }
+
+  function runMenuCommand(id: string): void {
+    if (id.startsWith('recent:')) return void openRecent(id.slice('recent:'.length));
+    if (id.startsWith('theme:')) return setTheme(id.slice('theme:'.length) as ThemePref);
+    switch (id) {
+      case 'new': return void newDocument();
+      case 'open': return void pickAndOpen();
+      case 'save': return void save();
+      case 'closeTab': return void (tabs.activeId !== null && closeTab(tabs.activeId));
+      case 'newWindow': return void platform.openWindow(null).catch(reportError);
+      case 'closeWindow': return void platform.closeWindow();
+      case 'undo': case 'redo': case 'cut': case 'copy': case 'paste': case 'selectAll': return editAction(id);
+      case 'find': return openFind();
+      case 'toggleMode': return void toggle();
+      case 'source': return sourceBtn.click();
+      case 'outline': return toggleOutline();
+      case 'zoomIn': return zoom(1);
+      case 'zoomOut': return zoom(-1);
+      case 'zoomReset': return zoom(0);
+      case 'about': return showAbout();
+      case 'issues': return void platform.openUrl(ISSUES_URL).catch(reportError);
+      case 'project': return void platform.openUrl(REPO_URL).catch(reportError);
+      case 'update': return void checkUpdateNow();
+    }
+  }
+
+  mountMenuBar($('#menubar'), {
+    getMenus: () => buildMenus(menuContext()),
+    run: runMenuCommand,
+    mnemonics: platform.isMac ? '' : strings.menuKeys,
   });
 
   function openHref(href: string): void {

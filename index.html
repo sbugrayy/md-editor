@@ -155,6 +155,23 @@
       </section>
     </div>
 
+    <div id="about" class="about" hidden>
+      <div class="about-card" role="dialog" aria-modal="true" aria-labelledby="about-title">
+        <div id="about-logo" class="about-logo"></div>
+        <h2 id="about-title"></h2>
+        <p id="about-version" class="about-version"></p>
+        <p id="about-desc"></p>
+        <p id="about-license" class="about-license"></p>
+        <div class="about-actions">
+          <button id="about-project" class="btn" type="button"></button>
+          <button id="about-issues" class="btn" type="button"></button>
+          <button id="about-close" class="btn btn-primary" type="button"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
     <div id="drop-overlay" class="drop-overlay" aria-hidden="true" hidden>
       <div class="drop-card"><span data-icon="cloudUpload" data-icon-size="32"></span><span id="drop-overlay-text"></span></div>
     </div>

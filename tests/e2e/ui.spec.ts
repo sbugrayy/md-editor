@@ -1013,3 +1013,87 @@ test.describe('tabs', () => {
     expect(await page.locator('#tabbar b').count()).toBe(0);
   });
 });
+
+test.describe('menu bar', () => {
+  const title = (page: Page, name: string) => page.locator('#menubar .menu-title', { hasText: name });
+  const item = (page: Page, name: string) => page.locator('.menu-popup [role^=menuitem]', { hasText: name }).first();
+
+  test('has File, Edit, View and Help, also on the welcome screen', async ({ page }) => {
+    await expect(page.locator('#menubar .menu-title')).toHaveText(['File', 'Edit', 'View', 'Help']);
+    await page.goto('/?welcome');
+    await expect(page.locator('#menubar .menu-title')).toHaveCount(4);
+    await title(page, 'File').click();
+    await expect(item(page, 'Save')).toHaveAttribute('aria-disabled', 'true');
+    await expect(item(page, 'New document')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('keyboard: open with Alt+F, move with arrows, run with Enter', async ({ page }) => {
+    await page.keyboard.press('Alt+f');
+    await expect(page.locator('.menu-popup')).toBeVisible();
+    await expect(item(page, 'New document')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.menu-popup')).toBeHidden();
+    await title(page, 'View').focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(item(page, 'Preview').or(item(page, 'Edit'))).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#editor')).toBeVisible();
+  });
+
+  test('File > Recent files opens a file in a new tab', async ({ page }) => {
+    await loadRecent(page);
+    await title(page, 'File').click();
+    await item(page, 'Recent files').hover();
+    await page.locator('.menu-sub [role=menuitem]', { hasText: 'third.md' }).click();
+    await expect(page.locator('#tabbar [role=tab][aria-selected=true] .tab-name')).toHaveText('third.md');
+  });
+
+  test('View > Dark theme and Help > About', async ({ page }) => {
+    await title(page, 'View').click();
+    await item(page, 'Theme').hover();
+    await page.locator('.menu-sub [role=menuitemcheckbox]', { hasText: 'Light' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await title(page, 'Help').click();
+    await item(page, 'About Mdot').click();
+    await expect(page.locator('#about')).toBeVisible();
+    await expect(page.locator('#about-version')).toContainText('Version');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#about')).toBeHidden();
+  });
+
+  test('Edit menu: undo and select all work in the editor, copy is available when reading', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).pressSequentially('QQQ');
+    await title(page, 'Edit').click();
+    await item(page, 'Undo').click();
+    await expect.poll(() => edText(page)).not.toContain('QQQ');
+    await title(page, 'Edit').click();
+    await item(page, 'Select all').click();
+    const [a, b] = await edSel(page);
+    expect(b - a).toBe((await edText(page)).length);
+    await page.keyboard.press(`${mod}+e`);
+    await title(page, 'Edit').click();
+    await expect(item(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
+    await expect(item(page, 'Copy')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('a click outside closes the menu', async ({ page }) => {
+    await title(page, 'File').click();
+    await expect(page.locator('.menu-popup')).toBeVisible();
+    await page.locator('.markdown-body h1').click();
+    await expect(page.locator('.menu-popup')).toBeHidden();
+  });
+
+  test('Help > Check for updates says when up to date', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v0.3.0', draft: false, prerelease: false, html_url: 'https://github.com/sbugrayy/mdot/releases/tag/v0.3.0' })));
+    await title(page, 'Help').click();
+    await item(page, 'Check for updates').click();
+    await expect(page.locator('#toast')).toHaveText('Mdot is up to date.');
+  });
+});
+
+async function loadRecent(page: Page): Promise<void> {
+  await page.evaluate(() => (window as any).__mock.loadFile('/sample/third.md'));
+  await expect(page.locator('#tabbar [role=tab]')).toHaveCount(2);
+  await page.locator('#tabbar [role=tab]', { hasText: 'README.md' }).click();
+}

@@ -497,3 +497,85 @@ mark.search-hit.current { background: #ff9632; color: #000; }
   background: var(--bg);
   border-bottom: 1px solid var(--border-subtle);
 }
+.menu-title {
+  height: 22px;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  cursor: default;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+.menu-title:hover, .menu-title[aria-expanded='true'] { color: var(--text); background: var(--hover); }
+.menu-popup {
+  position: fixed;
+  z-index: var(--z-pop);
+  min-width: 220px;
+  padding: var(--space-1);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  animation: pop var(--dur-fast) var(--ease);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px var(--space-2) 5px 4px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  cursor: default;
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+.menu-item:focus, .menu-item:hover:not([aria-disabled='true']) { background: var(--selected); }
+.menu-item[aria-disabled='true'] { color: var(--disabled-fg); }
+.menu-check { display: inline-flex; flex: none; width: 18px; justify-content: center; color: var(--accent); }
+.menu-label { flex: 1; white-space: nowrap; }
+.menu-shortcut { display: inline-flex; margin-left: var(--space-5); font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
+.menu-sep { height: 1px; margin: var(--space-1) 0; background: var(--border-subtle); }
+
+/* ---- About dialog and toast ------------------------------------------------------ */
+.about {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(1, 4, 9, 0.55);
+}
+.about-card {
+  width: min(400px, calc(100vw - 32px));
+  padding: var(--space-6);
+  text-align: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  animation: pop var(--dur) var(--ease);
+}
+.about-logo svg { width: 56px; height: 56px; }
+.about-card h2 { margin: var(--space-3) 0 2px; font-size: 20px; letter-spacing: -0.01em; }
+.about-card p { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--text-2); }
+.about-card .about-version, .about-card .about-license { color: var(--muted); }
+.about-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-5); }
+.toast {
+  position: fixed;
+  bottom: calc(var(--stat-h) + var(--space-4));
+  right: 0;
+  left: 0;
+  z-index: var(--z-overlay);
+  width: fit-content;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  animation: pop var(--dur) var(--ease);
+}

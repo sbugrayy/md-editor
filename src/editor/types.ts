@@ -40,6 +40,8 @@ export interface LiveEditor {
   selectedText(): string;
   /** Applies a formatting action to the selection and keeps the focus in the editor. */
   runCommand(command: FormatCommand): void;
+  /** Edit-menu actions; clipboard ones use the system clipboard and quietly do nothing if it is denied. */
+  runEdit(action: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'): void;
   setSourceMode(on: boolean): void;
   isSourceMode(): boolean;
   onSourceModeChange(cb: (on: boolean) => void): void;
