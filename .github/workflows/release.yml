@@ -94,6 +94,60 @@ jobs:
           releaseId: ${{ needs.create-release.outputs.id }}
           args: ${{ matrix.args-second }}
 
+      # ---- Windows code signing (SignPath Foundation) ---------------------------------------
+      # Off until the repository variable SIGNPATH_ORGANIZATION_ID exists, i.e. until the SignPath
+      # application is accepted. See docs/signpath.md for the one-time setup.
+      - name: Collect the Windows installers for signing
+        id: collect
+        if: ${{ startsWith(matrix.platform, 'windows') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: bash
+        run: |
+          mkdir unsigned
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe unsigned/
+          cp src-tauri/target/release/bundle/msi/*.msi unsigned/
+          ls -l unsigned
+
+      - name: Upload the unsigned installers (SignPath reads them from here)
+        id: upload-unsigned
+        if: ${{ steps.collect.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-windows-installers
+          path: unsigned/*
+
+      - name: Sign the installers with SignPath (waits for the manual approval)
+        if: ${{ steps.collect.outcome == 'success' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Replace the unsigned installers in the draft release with the signed ones
+        if: ${{ steps.collect.outcome == 'success' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.create-release.outputs.id }}
+        run: |
+          ls -l signed
+          for file in signed/*; do
+            name=$(basename "$file")
+            old=$(gh api "repos/$REPO/releases/$RELEASE_ID/assets" --paginate --jq ".[] | select(.name == \"$name\") | .id")
+            for id in $old; do gh api -X DELETE "repos/$REPO/releases/assets/$id"; done
+            gh api -X POST "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=$name" \
+              -H "Content-Type: application/octet-stream" --input "$file" > /dev/null
+          done
+          # The size check below then measures the signed files.
+          cp signed/*-setup.exe src-tauri/target/release/bundle/nsis/
+          cp signed/*.msi src-tauri/target/release/bundle/msi/
+
       # The release stays a draft, so an installer over budget is never published.
       - name: Check installer sizes (10 MB budget)
         shell: bash
