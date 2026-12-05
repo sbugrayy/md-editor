@@ -2,6 +2,11 @@ import './styles/app.css';
 import './styles/markdown.css';
 import { DocState } from './document/state';
 import { FileWatcher } from './document/watch';
+import { Tabs } from './document/tabs';
+import { renderTabBar } from './view/tabbar';
+import { buildMenus, type MenuContext } from './view/menu';
+import { clampSplit } from './view/split';
+import { mountMenuBar } from './view/menubar';
 import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs, ZOOM_STEPS } from './prefs';
 import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markdown/mermaid';
 import { renderMarkdown } from './markdown/render';
@@ -69,6 +74,8 @@ function startApp(platform: Platform): void {
   const outlineNav = $('#outline');
   const outlineList = $('#outline ul');
   const outlineBtn = $<HTMLButtonElement>('#outline-toggle');
+  const splitBtn = $<HTMLButtonElement>('#split-toggle');
+  const splitDivider = $('#split-divider');
 
   const findbar = $('#findbar');
   const findInput = $<HTMLInputElement>('#find-input');
@@ -102,15 +109,34 @@ function startApp(platform: Platform): void {
   }
 
   async function openRecent(path: string): Promise<void> {
-    if (doc?.path === path || !(await confirmLeave())) return;
     if (!(await loadPath(path, true))) {
       persist({ recent: removeRecent(loadPrefs(storage()).recent, path) });
       showRecent();
     }
   }
 
+  /** One open document: its text, view state and file watcher. */
+  interface Tab {
+    id: number;
+    path: string;
+    doc: DocState;
+    mode: 'read' | 'edit' | 'split';
+    /** Whether the editor showed the source before the split view forced it on. */
+    sourceBeforeSplit: boolean;
+    /** Editor snapshot (text, selection, undo history, scroll), kept while another tab is shown. */
+    editorState: unknown | null;
+    readScroll: number;
+    watcher: FileWatcher;
+    /** The file changed on disk while this tab was in the background. */
+    pendingChange: boolean;
+  }
+  const tabs = new Tabs<Tab>();
+  let nextTabId = 1;
+  /** Mirrors of the active tab, so the rest of this file reads as before. */
   let doc: DocState | null = null;
-  let mode: 'read' | 'edit' = 'read';
+  let mode: 'read' | 'edit' | 'split' = 'read';
+  /** The tab whose text the shared editor currently holds. */
+  let editorOwner: Tab | null = null;
   let renderSeq = 0;
   let headings: Heading[] = [];
   let overlayOpen = false; // narrow windows: outline shown over the content
@@ -135,6 +161,10 @@ function startApp(platform: Platform): void {
   $('#settings-btn').title = strings.settingsTooltip;
   $('#settings-btn').setAttribute('aria-label', strings.settings);
   $('#settings-panel').setAttribute('aria-label', strings.settings);
+  const splitTip = `${strings.splitView} (${platform.isMac ? 'Cmd' : 'Ctrl'}+\\)`;
+  splitBtn.title = splitTip;
+  splitBtn.setAttribute('aria-label', strings.splitView);
+  splitDivider.setAttribute('aria-label', strings.splitView);
   $('#find-open').title = strings.findTooltip;
   $('#find-open').setAttribute('aria-label', strings.find);
   for (const [id, label] of [['#zoom-out', strings.zoomOutLabel], ['#zoom-in', strings.zoomInLabel]] as const) {
@@ -272,6 +302,7 @@ function startApp(platform: Platform): void {
     saveEl.dataset.state = state;
     saveEl.textContent = { saved: strings.statusSaved, unsaved: strings.statusUnsaved, saving: strings.statusSaving }[state];
     setText('#status-type', name.match(/\.[^.]+$/)?.[0] ?? '.md');
+    renderTabs();
   }
 
   function updateTitle(): void {
@@ -284,16 +315,27 @@ function startApp(platform: Platform): void {
 
   function showMode(): void {
     const hasDoc = doc !== null;
+    const active = tabs.active();
+    if (active) active.mode = mode;
+    tabbar.hidden = !hasDoc;
     welcome.hidden = hasDoc;
     topbar.hidden = !hasDoc;
     statusbar.hidden = !hasDoc;
-    toolbar.hidden = !hasDoc || mode !== 'edit';
+    const editing = hasDoc && mode !== 'read';
+    const split = hasDoc && splitActive();
+    toolbar.hidden = !editing;
     document.body.classList.toggle('has-doc', hasDoc);
-    document.body.classList.toggle('mode-edit', hasDoc && mode === 'edit');
+    document.body.classList.toggle('mode-edit', editing);
+    document.body.classList.toggle('mode-split', split);
     toggleBtn.hidden = !hasDoc;
-    viewer.hidden = !hasDoc || mode !== 'read';
-    editorHost.hidden = !hasDoc || mode !== 'edit';
-    sourceBtn.hidden = !hasDoc || mode !== 'edit';
+    viewer.hidden = !hasDoc || (mode !== 'read' && !split);
+    editorHost.hidden = !hasDoc || mode === 'read';
+    sourceBtn.hidden = !editing || split;
+    splitBtn.hidden = !hasDoc;
+    splitBtn.setAttribute('aria-pressed', String(mode === 'split'));
+    splitDivider.hidden = !split;
+    shownSplit = split;
+    applySplitRatio();
     setText('#source-label', strings.sourceView);
     sourceBtn.title = strings.sourceViewTooltip;
     setText('#toggle-label', mode === 'read' ? strings.edit : strings.preview);
@@ -319,6 +361,7 @@ function startApp(platform: Platform): void {
     outlineNav.setAttribute('aria-label', strings.outline);
     document.body.classList.toggle('outline-open', open && !isNarrow());
     document.body.classList.toggle('outline-overlay', open && isNarrow());
+    applySplitRatio();
   }
 
   function toggleOutline(): void {
@@ -427,7 +470,7 @@ function startApp(platform: Platform): void {
 
   /** Recount matches after the text changed, without moving the caret. */
   function refreshEditHits(): void {
-    if (findbar.hidden || mode !== 'edit') return;
+    if (findbar.hidden || mode === 'read') return;
     textHits = findAll(live?.getText() ?? '', findInput.value);
     current = Math.min(current, Math.max(0, textHits.length - 1));
     const n = textHits.length;
@@ -457,7 +500,7 @@ function startApp(platform: Platform): void {
     if (!doc) return;
     findLabels();
     findbar.hidden = false;
-    const selected = mode === 'edit' ? (live?.selectedText() ?? '') : '';
+    const selected = mode !== 'read' ? (live?.selectedText() ?? '') : '';
     if (selected && !selected.includes('\n')) findInput.value = selected;
     findInput.focus();
     findInput.select();
@@ -469,7 +512,7 @@ function startApp(platform: Platform): void {
     clearHighlight(article);
     marks = [];
     textHits = [];
-    if (mode === 'edit') live?.focus();
+    if (mode !== 'read') live?.focus();
   }
 
   let findTimer = 0;
@@ -564,66 +607,166 @@ function startApp(platform: Platform): void {
     await renderMermaidBlocks(article);
   }
 
+  // ---- Tabs --------------------------------------------------------------------
+
+  const tabbar = $('#tabbar');
+  let tabSig = '';
+  function renderTabs(): void {
+    const infos = tabs.list.map((t) => ({
+      id: t.id,
+      name: t.doc.fileName ?? strings.appName,
+      title: t.path,
+      dirty: t.doc.dirty,
+      active: t.id === tabs.activeId,
+    }));
+    const sig = JSON.stringify(infos);
+    if (sig === tabSig) return; // typing rebuilds nothing until a name, dot or selection changes
+    tabSig = sig;
+    renderTabBar(tabbar, infos, { select: (id) => void activateTab(id), close: (id) => void closeTab(id), closeLabel: strings.closeTab });
+  }
+
+  /** Remembers what the user sees in the tab being left (scroll and the editor snapshot). */
+  function saveTabState(tab: Tab | null): void {
+    if (!tab) return;
+    if (mode === 'read') tab.readScroll = viewer.scrollTop;
+    if (live && editorOwner === tab) tab.editorState = live.saveState();
+  }
+
+  /** Puts the tab's text into the shared editor (its snapshot when it has one). */
+  function attachEditor(ed: LiveEditor, tab: Tab): void {
+    if (editorOwner !== tab) {
+      ed.restoreState(tab.editorState, tab.doc.body);
+      editorOwner = tab;
+    } else if (ed.getText() !== tab.doc.body) ed.setText(tab.doc.body);
+    else ed.remeasure(); // same text as last time: the undo history stays
+  }
+
+  async function showTab(tab: Tab): Promise<void> {
+    doc = tab.doc;
+    mode = tab.mode;
+    showMode();
+    updateTitle();
+    if (mode === 'read') {
+      await render();
+      if (tabs.active() !== tab) return;
+      viewer.scrollTop = tab.readScroll;
+    } else {
+      const ed = await ensureEditor();
+      if (tabs.active() !== tab) return;
+      attachEditor(ed, tab);
+      if (mode === 'split') ed.setSourceMode(true);
+      setHeadings(headingsFromSource(tab.doc.body));
+      if (!findbar.hidden) runSearch(false);
+      ed.focus();
+      if (mode === 'split') {
+        await render();
+        syncScroll('editor', true);
+      }
+    }
+    updateActiveHeading();
+    void tab.watcher.check();
+    if (tab.pendingChange) {
+      tab.pendingChange = false;
+      await onOutsideChange(tab);
+    }
+  }
+
+  async function activateTab(id: number): Promise<void> {
+    const cur = tabs.active();
+    if (!cur || cur.id === id || !tabs.list.some((t) => t.id === id)) return;
+    saveTabState(cur);
+    tabs.activate(id);
+    await showTab(tabs.active()!);
+  }
+
+  async function closeTab(id: number): Promise<void> {
+    const tab = tabs.list.find((t) => t.id === id);
+    if (!tab || !(await confirmLeave(tab))) return;
+    const wasActive = tabs.activeId === id;
+    if (editorOwner === tab) editorOwner = null;
+    tabs.close(id);
+    if (!wasActive) return renderTabs();
+    const next = tabs.active();
+    if (next) return showTab(next);
+    doc = null;
+    mode = 'read';
+    findbar.hidden = true;
+    showMode();
+    updateTitle();
+    showRecent();
+  }
+
   // ---- Outside changes -------------------------------------------------------
 
   let saving = false;
   let asking = false;
 
-  async function askReload(): Promise<boolean> {
-    if (!doc || asking) return false;
+  async function askReload(tab: Tab): Promise<boolean> {
+    if (asking) return false;
     asking = true;
     try {
-      return (await platform.confirmReload(doc.fileName ?? strings.appName)) === 'reload';
+      return (await platform.confirmReload(tab.doc.fileName ?? strings.appName)) === 'reload';
     } finally {
       asking = false;
     }
   }
 
   /** `confirmed`: the user already agreed to drop their edits. */
-  async function reloadFromDisk(confirmed: boolean): Promise<void> {
-    if (!doc?.path) return;
-    const current = doc;
-    const before = current.body;
+  async function reloadFromDisk(tab: Tab, confirmed: boolean): Promise<void> {
+    const before = tab.doc.body;
     let raw: string;
     try {
-      raw = await platform.readDocument(current.path!);
+      raw = await platform.readDocument(tab.path);
     } catch {
       return; // gone or unreadable: keep what is on screen
     }
-    if (doc !== current) return; // another file was opened meanwhile
+    if (!tabs.list.includes(tab)) return; // closed meanwhile
+    if (tabs.active() !== tab) {
+      tab.pendingChange = true; // another tab was shown meanwhile: look again when this one is back
+      return;
+    }
     // Typed while we were reading? Then those edits must not vanish silently.
-    if (!confirmed && current.body !== before && !(await askReload())) return;
+    if (!confirmed && tab.doc.body !== before && !(await askReload(tab))) return;
+    tab.editorState = null; // its undo history refers to the old text
     if (mode === 'read') {
       const ratio = scrollRatio(viewer);
-      doc.load(doc.path, raw);
+      tab.doc.load(tab.path, raw);
       await render();
       applyRatio(viewer, ratio);
     } else {
-      doc.load(doc.path, raw);
-      live?.setText(doc.body); // keeps selection (clamped) and scroll; history starts over
-      setHeadings(headingsFromSource(doc.body));
+      tab.doc.load(tab.path, raw);
+      live?.setText(tab.doc.body); // keeps selection (clamped) and scroll; history starts over
+      setHeadings(headingsFromSource(tab.doc.body));
       refreshEditHits(); // find offsets refer to the old text
+      if (mode === 'split') await render();
     }
     updateTitle();
     updateStats(true);
   }
 
-  async function onOutsideChange(): Promise<void> {
-    if (!doc?.path || saving || asking) return;
-    const confirmed = doc.dirty;
-    if (confirmed && !(await askReload())) return;
-    await reloadFromDisk(confirmed);
+  async function onOutsideChange(tab: Tab): Promise<void> {
+    if (saving || asking) return;
+    const confirmed = tab.doc.dirty;
+    if (confirmed && !(await askReload(tab))) return;
+    await reloadFromDisk(tab, confirmed);
   }
 
-  const watcher = new FileWatcher(
-    (path) => platform.documentStamp(path),
-    () => void onOutsideChange(),
-  );
-  watcher.start(2000);
+  /** The file of `tab` changed on disk: handle it now when shown, otherwise when its tab is next opened. */
+  function onTabFileChanged(tab: Tab): void {
+    if (!tabs.list.includes(tab)) return;
+    if (tabs.active() === tab) void onOutsideChange(tab);
+    else tab.pendingChange = true;
+  }
 
-  /** Opens `path` in this window; resolves false if it could not be read. */
+  window.setInterval(() => void tabs.active()?.watcher.check(), 2000);
+
+  /** Opens `path` in a tab (or shows the tab that already has it); resolves false if it could not be read. */
   async function loadPath(path: string, fromRecent = false): Promise<boolean> {
-    if (doc?.path === path) return true;
+    const open = tabs.findByPath(path);
+    if (open) {
+      await activateTab(open.id);
+      return true;
+    }
     // Stamp first: a change made while we read is then noticed by the next check.
     const stamp = await platform.documentStamp(path).catch(() => null);
     let raw: string;
@@ -633,25 +776,46 @@ function startApp(platform: Platform): void {
       await platform.showError((fromRecent ? strings.fileMissing + path + '\n\n' : strings.openFailed) + errorText(e));
       return false;
     }
+    const raced = tabs.findByPath(path); // the same file was opened while we were reading
+    if (raced) {
+      await activateTab(raced.id);
+      return true;
+    }
     persist({ recent: addRecent(loadPrefs(storage()).recent, path) });
-    doc = new DocState(path, raw);
+    saveTabState(tabs.active());
+    const tab: Tab = {
+      id: nextTabId++,
+      path,
+      doc: new DocState(path, raw),
+      mode: 'read',
+      sourceBeforeSplit: false,
+      editorState: null,
+      readScroll: 0,
+      pendingChange: false,
+      watcher: new FileWatcher(
+        (p) => platform.documentStamp(p),
+        () => onTabFileChanged(tab),
+      ),
+    };
+    tabs.add(tab);
+    tab.watcher.watch(path, stamp);
+    doc = tab.doc;
     mode = 'read';
     showMode();
     viewer.scrollTop = 0;
     updateTitle();
-    watcher.watch(path, stamp);
     await platform.documentLoaded();
     await render();
     return true;
   }
 
-  async function save(): Promise<boolean> {
-    if (!doc?.path) return false;
+  async function save(tab: Tab | null = tabs.active()): Promise<boolean> {
+    if (!tab) return false;
     saving = true;
     renderChrome();
     try {
-      await doc.save(platform.saveDocument);
-      watcher.acknowledge(await platform.documentStamp(doc.path).catch(() => null));
+      await tab.doc.save(platform.saveDocument);
+      tab.watcher.acknowledge(await platform.documentStamp(tab.path).catch(() => null));
       updateTitle();
       return true;
     } catch (e) {
@@ -663,17 +827,19 @@ function startApp(platform: Platform): void {
     }
   }
 
-  /** Resolves true when it is fine to replace or close the current document. */
-  async function confirmLeave(): Promise<boolean> {
-    if (!doc?.dirty) return true;
-    const answer = await platform.confirmUnsaved(doc.fileName ?? strings.appName);
-    if (answer === 'save') return save();
+  /** Resolves true when it is fine to close this tab. */
+  async function confirmLeave(tab: Tab): Promise<boolean> {
+    if (!tab.doc.dirty) return true;
+    if (tabs.activeId !== tab.id) await activateTab(tab.id); // show what is being asked about
+    const answer = await platform.confirmUnsaved(tab.doc.fileName ?? strings.appName);
+    if (answer === 'save') return save(tab);
     return answer === 'discard';
   }
 
-  async function openOther(path: string): Promise<void> {
-    if (doc?.path === path) return;
-    if (await confirmLeave()) await loadPath(path);
+  /** Resolves true when every tab may close (the window is closing). */
+  async function confirmAllLeave(): Promise<boolean> {
+    for (const tab of [...tabs.list]) if (!(await confirmLeave(tab))) return false;
+    return true;
   }
 
   const isAtBottom = (el: HTMLElement) => el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
@@ -701,14 +867,18 @@ function startApp(platform: Platform): void {
       openLink: (href) => openHref(href),
     });
     ed.onChange((text) => {
-      doc?.setBody(text);
+      editorOwner?.doc.setBody(text);
       updateTitle();
       updateStats();
       editTops = null;
       refreshSourceHeadings();
       refreshEditHits();
+      schedulePreview();
     });
-    ed.onScroll(scheduleSpy);
+    ed.onScroll(() => {
+      scheduleSpy();
+      syncScroll('editor');
+    });
     ed.onSourceModeChange((on) => sourceBtn.setAttribute('aria-pressed', String(on)));
     live = ed;
     if (import.meta.env.DEV) (window as unknown as { __mdTest: { editor: LiveEditor } }).__mdTest.editor = ed;
@@ -716,28 +886,34 @@ function startApp(platform: Platform): void {
   }
 
   let opening = false;
+  /** The mode change in progress; the split toggle waits for it instead of being dropped. */
+  let modeBusy: Promise<unknown> = Promise.resolve();
   async function toggle(): Promise<void> {
     if (!doc || opening) return; // ignore presses while the editor is opening
     opening = mode === 'read';
-    try {
-      await switchMode();
-    } finally {
-      opening = false;
-    }
+    const run = switchMode().finally(() => (opening = false));
+    modeBusy = run.catch(() => {});
+    await run;
   }
 
-  async function switchMode(): Promise<void> {
+  /** Edit or split view is wanted but the window is too narrow: the editor is shown alone. */
+  function splitActive(): boolean {
+    return mode === 'split' && !isNarrow();
+  }
+
+  /** `target`: which editing view to open when coming from reading. */
+  async function switchMode(target: 'edit' | 'split' = 'edit'): Promise<void> {
     if (!doc) return;
+    const tab = tabs.active()!;
     if (mode === 'read') {
       // Open the editor at the line that is at the top of the reading view, caret included.
       const line = viewer.scrollTop < 1 ? 0 : topSourceLine(article, viewer.getBoundingClientRect().top);
       const atBottom = isAtBottom(viewer);
       const ed = await ensureEditor();
-      mode = 'edit';
+      mode = target;
       showMode(); // visible first, so the editor can measure its lines
-      // Same text as last time: keep the editor's undo history.
-      if (ed.getText() !== doc.body) ed.setText(doc.body);
-      else ed.remeasure();
+      attachEditor(ed, tab); // same text as last time: keeps the undo history
+      if (target === 'split') enterSourceForSplit(ed, tab);
       setHeadings(headingsFromSource(doc.body));
       if (!findbar.hidden) runSearch(false);
       await new Promise(requestAnimationFrame);
@@ -749,6 +925,7 @@ function startApp(platform: Platform): void {
     } else {
       const atBottom = !!live && live.atBottom();
       const line = !live || live.scrollTop() < 1 ? 0 : live.lineAtTop();
+      if (live) leaveSourceForSplit(live, tab);
       mode = 'read';
       showMode();
       await render();
@@ -761,15 +938,148 @@ function startApp(platform: Platform): void {
     }
   }
 
+  // ---- Split view ------------------------------------------------------------------
+
+  /** The split shows plain source on the left; remember what the editor showed before. */
+  function enterSourceForSplit(ed: LiveEditor, tab: Tab): void {
+    tab.sourceBeforeSplit = ed.isSourceMode();
+    ed.setSourceMode(true);
+  }
+  function leaveSourceForSplit(ed: LiveEditor, tab: Tab): void {
+    if (mode === 'split') ed.setSourceMode(tab.sourceBeforeSplit);
+  }
+
+  async function toggleSplit(): Promise<void> {
+    await modeBusy;
+    if (!doc) return;
+    const tab = tabs.active()!;
+    if (mode === 'split') {
+      if (live) leaveSourceForSplit(live, tab);
+      mode = 'edit';
+      showMode();
+      live?.remeasure();
+      live?.focus();
+      return;
+    }
+    if (isNarrow()) return toast(strings.splitNeedsRoom);
+    if (mode === 'read') {
+      opening = true;
+      const run = switchMode('split').finally(() => (opening = false));
+      modeBusy = run.catch(() => {});
+      await run;
+    } else if (live) {
+      enterSourceForSplit(live, tab);
+      mode = 'split';
+      showMode();
+      live.remeasure();
+    }
+    await render();
+    syncScroll('editor', true);
+    live?.focus();
+  }
+
+  let shownSplit = false;
+  function applySplitRatio(): void {
+    const avail = window.innerWidth - (document.body.classList.contains('outline-open') ? outlineNav.offsetWidth : 0);
+    const ratio = clampSplit(prefs.splitRatio, avail);
+    document.body.style.setProperty('--split', String(ratio));
+  }
+
+  let previewTimer = 0;
+  /** Re-renders the preview shortly after typing stops; an older render is dropped by `renderSeq`. */
+  function schedulePreview(): void {
+    if (!splitActive()) return;
+    clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(async () => {
+      await render();
+      syncScroll('editor', true);
+    }, 150);
+  }
+
+  let ignoreEditorScrollUntil = 0;
+  let ignoreViewerScrollUntil = 0;
+  /** Keeps the other pane at the same place in the document. Scrolling one pane scrolls the other, once. */
+  function syncScroll(from: 'editor' | 'viewer', force = false): void {
+    if (!splitActive() || !live) return;
+    const now = performance.now();
+    if (from === 'editor') {
+      if (!force && now < ignoreEditorScrollUntil) return;
+      ignoreViewerScrollUntil = now + 120;
+      const line = live.scrollTop() < 1 ? 0 : live.lineAtTop();
+      const el = line === 0 ? null : elementForLine(article, line);
+      viewer.scrollTop = live.atBottom()
+        ? viewer.scrollHeight
+        : el
+          ? viewer.scrollTop + el.getBoundingClientRect().top - viewer.getBoundingClientRect().top + pixelOffsetForLine(el, line)
+          : 0;
+    } else {
+      if (now < ignoreViewerScrollUntil) return;
+      ignoreEditorScrollUntil = now + 120;
+      if (viewer.scrollTop < 1) live.scrollToLine(0);
+      else if (isAtBottom(viewer)) live.scrollToBottom();
+      else live.scrollToLine(topSourceLine(article, viewer.getBoundingClientRect().top));
+    }
+  }
+
+  splitBtn.addEventListener('click', () => void toggleSplit());
+  viewer.addEventListener('scroll', () => syncScroll('viewer'));
+
+  // The divider: drag, arrow keys, double-click for half and half.
+  function setSplitRatio(ratio: number, save: boolean): void {
+    const avail = window.innerWidth - (document.body.classList.contains('outline-open') ? outlineNav.offsetWidth : 0);
+    const clamped = clampSplit(ratio, avail);
+    prefs.splitRatio = clamped;
+    if (save) persist({ splitRatio: clamped });
+    applySplitRatio();
+    splitDivider.setAttribute('aria-valuenow', String(Math.round(clamped * 100)));
+    live?.remeasure();
+  }
+  splitDivider.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    setSplitRatio(prefs.splitRatio + (e.key === 'ArrowRight' ? 0.03 : -0.03), true);
+  });
+  splitDivider.addEventListener('dblclick', () => setSplitRatio(0.5, true));
+  splitDivider.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    splitDivider.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing');
+    const left = outlineNav.hidden ? 0 : outlineNav.offsetWidth;
+    const move = (ev: PointerEvent) => setSplitRatio((ev.clientX - left) / (window.innerWidth - left), false);
+    const up = () => {
+      splitDivider.removeEventListener('pointermove', move);
+      splitDivider.removeEventListener('pointerup', up);
+      splitDivider.removeEventListener('pointercancel', up);
+      document.body.classList.remove('resizing');
+      persist({ splitRatio: prefs.splitRatio });
+    };
+    splitDivider.addEventListener('pointermove', move);
+    splitDivider.addEventListener('pointerup', up);
+    splitDivider.addEventListener('pointercancel', up);
+  });
+  // A window that becomes too narrow shows the editor alone, and the split returns when it widens.
+  window.addEventListener('resize', () => {
+    if (mode === 'split' && splitActive() !== shownSplit) {
+      showMode();
+      if (splitActive()) void render();
+    } else applySplitRatio();
+  });
+
   async function newDocument(): Promise<void> {
-    if (!(await confirmLeave())) return;
     const path = await platform.createDocument(strings.newDocumentName).catch((e) => (reportError(e), null));
     if (path && (await loadPath(path))) await toggle(); // a new document opens ready to type in
   }
 
   async function pickAndOpen(): Promise<void> {
     const path = await platform.pickFile();
-    if (path) await openOther(path);
+    if (path) await loadPath(path);
+  }
+
+  function switchTabBy(dir: 1 | -1): void {
+    const list = tabs.list;
+    const i = list.findIndex((t) => t.id === tabs.activeId);
+    if (list.length > 1 && i >= 0) void activateTab(list[(i + dir + list.length) % list.length].id);
   }
 
   toggleBtn.addEventListener('click', () => void toggle());
@@ -794,7 +1104,17 @@ function startApp(platform: Platform): void {
     else if (shortcut === 'toggle') void toggle();
     else if (shortcut === 'open') void pickAndOpen();
     else if (shortcut === 'new') void newDocument();
-    else if (shortcut === 'close') void platform.closeWindow();
+    else if (shortcut === 'close') {
+      const id = tabs.activeId;
+      if (id === null) void platform.closeWindow();
+      else void closeTab(id);
+    } else if (shortcut === 'closeWindow') void platform.closeWindow();
+    else if (shortcut === 'nextTab' || shortcut === 'prevTab') switchTabBy(shortcut === 'nextTab' ? 1 : -1);
+    else if (shortcut.startsWith('tab')) {
+      const t = tabs.list[Number(shortcut.slice(3)) - 1];
+      if (t) void activateTab(t.id);
+    }
+    else if (shortcut === 'split') void toggleSplit();
     else if (shortcut === 'outline') toggleOutline();
     else if (shortcut === 'find') openFind();
     else if (shortcut === 'zoomIn') zoom(1);
@@ -802,11 +1122,134 @@ function startApp(platform: Platform): void {
     else if (shortcut === 'zoomReset') zoom(0);
   });
 
+  // ---- Menu bar, About and toast ---------------------------------------------------
+
+  function menuContext(): MenuContext {
+    return {
+      isMac: platform.isMac,
+      hasDoc: doc !== null,
+      editing: mode !== 'read',
+      split: mode === 'split',
+      canSplit: !isNarrow(),
+      source: live?.isSourceMode() ?? false,
+      outlineAvailable: doc !== null && headings.length >= 2,
+      outlineOpen: !outlineNav.hidden,
+      theme: prefs.theme,
+      recent: loadPrefs(storage()).recent,
+    };
+  }
+
+  function editAction(action: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'): void {
+    if (mode !== 'read' && live) return live.runEdit(action);
+    if (action === 'copy') document.execCommand('copy');
+    else if (action === 'selectAll') {
+      const range = document.createRange();
+      range.selectNodeContents(article);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(text: string): void {
+    const el = $('#toast');
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => (el.hidden = true), 3500);
+  }
+
+  const aboutEl = $('#about');
+  let aboutReturn: HTMLElement | null = null;
+  function closeAbout(): void {
+    aboutEl.hidden = true;
+    aboutReturn?.focus();
+  }
+  function showAbout(): void {
+    aboutReturn = document.activeElement as HTMLElement | null;
+    setText('#about-title', strings.appName);
+    setText('#about-desc', strings.aboutDescription);
+    setText('#about-license', strings.aboutLicense);
+    setText('#about-project', strings.projectPage);
+    setText('#about-issues', strings.reportIssue);
+    setText('#about-close', strings.closeDialog);
+    $('#about-logo').replaceChildren($('.wl-logo').cloneNode(true));
+    aboutEl.hidden = false;
+    $('#about-close').focus();
+  }
+  void platform.appVersion().then((v) => setText('#about-version', strings.version(v)));
+  $('#about-close').addEventListener('click', closeAbout);
+  $('#about-project').addEventListener('click', () => platform.openUrl(REPO_URL).catch(reportError));
+  $('#about-issues').addEventListener('click', () => platform.openUrl(ISSUES_URL).catch(reportError));
+  aboutEl.addEventListener('mousedown', (e) => {
+    if (e.target === aboutEl) closeAbout();
+  });
+  aboutEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeAbout();
+    } else if (e.key === 'Tab') {
+      const focusable = [...aboutEl.querySelectorAll<HTMLElement>('button')];
+      const i = focusable.indexOf(document.activeElement as HTMLElement);
+      const next = focusable[(i + (e.shiftKey ? -1 : 1) + focusable.length) % focusable.length];
+      e.preventDefault();
+      next.focus();
+    }
+  });
+
+  /** "Check for updates": ignores the once-a-day limit and an earlier "Later". */
+  async function checkUpdateNow(): Promise<void> {
+    try {
+      const latest = parseLatestRelease(await platform.fetchLatestRelease());
+      const state = { ...loadPrefs(storage()).update, lastCheck: Date.now(), latest, snoozed: null };
+      persist({ update: state });
+      appVersion = await platform.appVersion();
+      showUpdateBar();
+      if (!updateToShow(appVersion, state, Date.now())) toast(strings.upToDate);
+    } catch {
+      toast(strings.updateCheckFailed);
+    }
+  }
+
+  function runMenuCommand(id: string): void {
+    if (id.startsWith('recent:')) return void openRecent(id.slice('recent:'.length));
+    if (id.startsWith('theme:')) return setTheme(id.slice('theme:'.length) as ThemePref);
+    switch (id) {
+      case 'new': return void newDocument();
+      case 'open': return void pickAndOpen();
+      case 'save': return void save();
+      case 'closeTab': return void (tabs.activeId !== null && closeTab(tabs.activeId));
+      case 'newWindow': return void platform.openWindow(null).catch(reportError);
+      case 'closeWindow': return void platform.closeWindow();
+      case 'undo': case 'redo': case 'cut': case 'copy': case 'paste': case 'selectAll': return editAction(id);
+      case 'find': return openFind();
+      case 'toggleMode': return void toggle();
+      case 'split': return void toggleSplit();
+      case 'source': return sourceBtn.click();
+      case 'outline': return toggleOutline();
+      case 'zoomIn': return zoom(1);
+      case 'zoomOut': return zoom(-1);
+      case 'zoomReset': return zoom(0);
+      case 'about': return showAbout();
+      case 'issues': return void platform.openUrl(ISSUES_URL).catch(reportError);
+      case 'project': return void platform.openUrl(REPO_URL).catch(reportError);
+      case 'update': return void checkUpdateNow();
+    }
+  }
+
+  mountMenuBar($('#menubar'), {
+    getMenus: () => buildMenus(menuContext()),
+    run: runMenuCommand,
+    mnemonics: platform.isMac ? '' : strings.menuKeys,
+  });
+
   function openHref(href: string): void {
     const action = classifyLink(href, doc?.path ?? null);
     if (action.kind === 'external') platform.openUrl(action.url).catch(reportError);
     else if (action.kind === 'anchor') findAnchor(article, action.id)?.scrollIntoView();
-    else if (action.kind === 'markdown') platform.openWindow(action.path).catch(reportError);
+    else if (action.kind === 'markdown') void loadPath(action.path);
   }
 
   article.addEventListener('click', (e) => {
@@ -826,7 +1269,7 @@ function startApp(platform: Platform): void {
   });
 
   window.addEventListener('beforeunload', (e) => {
-    if (doc?.dirty) e.preventDefault();
+    if (tabs.list.some((t) => t.doc.dirty)) e.preventDefault();
   });
 
   // Keep the webview from navigating to a file dropped outside our handler.
@@ -894,17 +1337,18 @@ function startApp(platform: Platform): void {
   });
 
   void (async () => {
-    await platform.onLoadFile((path) => void openOther(path));
+    await platform.onLoadFile((path) => void loadPath(path));
     await platform.onFileDrop((paths) => {
-      const first = paths.find(isMarkdownPath);
-      if (first) void openOther(first);
+      void (async () => {
+        for (const p of paths.filter(isMarkdownPath)) await loadPath(p); // every file gets its own tab
+      })();
     });
     await platform.onFileDrag((over) => {
       document.body.classList.toggle('dragging', over);
       $('#drop-overlay').hidden = !(over && doc);
     });
-    await platform.onCloseRequested(confirmLeave);
-    await platform.onFocus(() => void watcher.check());
+    await platform.onCloseRequested(confirmAllLeave);
+    await platform.onFocus(() => tabs.list.forEach((t) => void t.watcher.check()));
     showMode();
     updateTitle();
     showRecent();

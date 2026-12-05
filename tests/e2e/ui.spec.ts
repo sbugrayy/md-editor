@@ -7,6 +7,9 @@ async function mock<T>(page: Page, key: string): Promise<T> {
 
 const mod = 'ControlOrMeta';
 
+const setMock = (page: Page, key: string, value: unknown) =>
+  page.evaluate(([k, v]) => ((window as any).__mock[k as string] = v), [key, value] as const);
+
 // The live editor (CodeMirror) is reached through the dev-only window.__mdTest hook.
 const content = (page: Page) => page.locator('#editor .cm-content');
 const edText = (page: Page) => page.evaluate(() => (window as any).__mdTest.editor.getText() as string);
@@ -63,9 +66,11 @@ test('external link calls openUrl, not navigation', async ({ page }) => {
   await expect(page).toHaveURL('http://localhost:1420/');
 });
 
-test('link to another markdown file opens a window', async ({ page }) => {
+test('link to another markdown file opens a new tab', async ({ page }) => {
   await page.locator('.markdown-body a[href="docs/other.md"]').click();
-  expect(await mock<string[]>(page, 'openedWindows')).toEqual(['/sample/docs/other.md']);
+  await expect(page.locator('#tabbar [role=tab]')).toHaveCount(2);
+  await expect(page.locator('#tabbar [role=tab][aria-selected=true] .tab-name')).toHaveText('other.md');
+  expect(await mock<string[]>(page, 'openedWindows')).toEqual([]);
 });
 
 test.describe('edge cases', () => {
@@ -261,9 +266,6 @@ test.describe('external changes', () => {
 });
 
 test.describe('review fixes', () => {
-  const setMock = (page: Page, key: string, value: unknown) =>
-    page.evaluate(([k, v]) => ((window as any).__mock[k as string] = v), [key, value] as const);
-
   test('typing while an outside change is being read is not lost', async ({ page }) => {
     await page.keyboard.press(`${mod}+e`);
     await setMock(page, 'readDelayMs', 1500);
@@ -694,7 +696,7 @@ test.describe('live editor review fixes', () => {
   test('Ctrl+click on a link in a rendered table opens it', async ({ page }) => {
     await open(page, 'table-link.md');
     await page.locator('#editor .cm-table-widget a', { hasText: 'other' }).click({ modifiers: ['ControlOrMeta'] });
-    await expect.poll(() => mock<string[]>(page, 'openedWindows')).toEqual(['/sample/docs/other.md']);
+    await expect(page.locator('#tabbar [role=tab][aria-selected=true] .tab-name')).toHaveText('other.md');
   });
 
   test('undo still works after previewing and editing again', async ({ page }) => {
@@ -891,5 +893,326 @@ test.describe('Mdot design: welcome, chrome and settings', () => {
     expect(overflow).toBeLessThanOrEqual(0);
     await page.goto('/?welcome');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe('tabs', () => {
+  const tabNames = (page: Page) => page.locator('#tabbar [role=tab] .tab-name').allTextContents();
+  const activeTab = (page: Page) => page.locator('#tabbar [role=tab][aria-selected=true] .tab-name');
+  const loadFile = (page: Page, path: string) => page.evaluate((p) => (window as any).__mock.loadFile(p), path);
+
+  test('opening files adds tabs; the same file again shows its tab', async ({ page }) => {
+    expect(await tabNames(page)).toEqual(['README.md']);
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Third');
+    await loadFile(page, '/sample/README.md');
+    await expect(activeTab(page)).toHaveText('README.md');
+    expect(await tabNames(page)).toEqual(['README.md', 'third.md']);
+  });
+
+  test('dropping several files opens all of them', async ({ page }) => {
+    await page.evaluate(() => (window as any).__mock.dropFiles(['/sample/third.md', '/sample/docs/other.md', '/sample/notes.txt']));
+    await expect(page.locator('#tabbar [role=tab]')).toHaveCount(3);
+    await expect(activeTab(page)).toHaveText('other.md');
+  });
+
+  test('switching tabs keeps unsaved text and undo history', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).press(`${mod}+End`);
+    await content(page).pressSequentially('ZZZ');
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await page.locator('#tabbar [role=tab]', { hasText: 'README.md' }).click();
+    await expect(content(page)).toBeVisible();
+    await expect.poll(() => edText(page)).toContain('ZZZ');
+    await expect(page.locator('#tabbar [role=tab]', { hasText: 'README.md' }).locator('.tab-dot')).toBeVisible();
+    await content(page).press(`${mod}+z`);
+    await expect.poll(() => edText(page)).not.toContain('ZZZ');
+  });
+
+  test('each tab keeps its own mode and scroll', async ({ page }) => {
+    await page.goto('/?file=/sample/long.md');
+    await expect(page.locator('.markdown-body h2').first()).toHaveText('Section 1');
+    await page.locator('#viewer').evaluate((el) => (el.scrollTop = 1200));
+    await loadFile(page, '/sample/third.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Third');
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.keyboard.press(`${mod}+1`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await expect.poll(() => page.locator('#viewer').evaluate((el) => el.scrollTop)).toBeGreaterThan(1000);
+    await page.keyboard.press(`${mod}+2`);
+    await expect(page.locator('#editor')).toBeVisible();
+  });
+
+  test('Ctrl+Tab and Ctrl+Shift+Tab cycle through the tabs', async ({ page }) => {
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await page.keyboard.press('Control+Tab');
+    await expect(activeTab(page)).toHaveText('README.md');
+    await page.keyboard.press('Control+Shift+Tab');
+    await expect(activeTab(page)).toHaveText('third.md');
+  });
+
+  test('closing a clean tab selects its neighbour; Ctrl+W on the last tab shows the welcome screen', async ({ page }) => {
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await page.keyboard.press(`${mod}+w`);
+    await expect(activeTab(page)).toHaveText('README.md');
+    await page.keyboard.press(`${mod}+w`);
+    await expect(page.locator('#welcome')).toBeVisible();
+    await expect(page.locator('#tabbar')).toBeHidden();
+    expect(await mock<number>(page, 'closeWindowCalls')).toBe(0);
+    await page.keyboard.press(`${mod}+w`);
+    expect(await mock<number>(page, 'closeWindowCalls')).toBe(1);
+  });
+
+  test('Ctrl+Shift+W closes the window', async ({ page }) => {
+    await page.keyboard.press(`${mod}+Shift+w`);
+    expect(await mock<number>(page, 'closeWindowCalls')).toBe(1);
+  });
+
+  test('closing a changed tab asks first, and cancel keeps it', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).pressSequentially('x');
+    await setMock(page, 'unsavedAnswer', 'cancel');
+    await page.locator('#tabbar [role=tab] .tab-close').click();
+    await expect(page.locator('#tabbar [role=tab]')).toHaveCount(1);
+    expect(await mock<string[]>(page, 'unsavedAsked')).toEqual(['README.md']);
+    await setMock(page, 'unsavedAnswer', 'discard');
+    await page.locator('#tabbar [role=tab] .tab-close').click();
+    await expect(page.locator('#welcome')).toBeVisible();
+  });
+
+  test('closing the window asks about every changed tab', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).pressSequentially('x');
+    await loadFile(page, '/sample/third.md');
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).pressSequentially('y');
+    await setMock(page, 'unsavedAnswer', 'discard');
+    expect(await page.evaluate(() => (window as any).__mock.requestClose())).toBe(true);
+    expect(await mock<string[]>(page, 'unsavedAsked')).toEqual(['README.md', 'third.md']);
+    await page.evaluate(() => ((window as any).__mock.unsavedAsked.length = 0));
+    await setMock(page, 'unsavedAnswer', 'cancel');
+    expect(await page.evaluate(() => (window as any).__mock.requestClose())).toBe(false);
+  });
+
+  test('an outside change reloads only its own tab', async ({ page }) => {
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Changed\n'));
+    await page.evaluate(() => (window as any).__mock.writeExternally('/sample/third.md', '# Third new\n'));
+    await expect(page.locator('.markdown-body h1')).toHaveText('Third new', { timeout: 5000 });
+    await page.locator('#tabbar [role=tab]', { hasText: 'README.md' }).click();
+    await expect(page.locator('.markdown-body h1')).toHaveText('Changed', { timeout: 5000 });
+  });
+
+  test('tab names are text, not HTML', async ({ page }) => {
+    expect(await page.locator('#tabbar b').count()).toBe(0);
+  });
+});
+
+test.describe('menu bar', () => {
+  const title = (page: Page, name: string) => page.locator('#menubar .menu-title', { hasText: name });
+  const item = (page: Page, name: string) => page.locator('.menu-popup [role^=menuitem]', { hasText: name }).first();
+
+  test('has File, Edit, View and Help, also on the welcome screen', async ({ page }) => {
+    await expect(page.locator('#menubar .menu-title')).toHaveText(['File', 'Edit', 'View', 'Help']);
+    await page.goto('/?welcome');
+    await expect(page.locator('#menubar .menu-title')).toHaveCount(4);
+    await title(page, 'File').click();
+    await expect(item(page, 'Save')).toHaveAttribute('aria-disabled', 'true');
+    await expect(item(page, 'New document')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('keyboard: open with Alt+F, move with arrows, run with Enter', async ({ page }) => {
+    await page.keyboard.press('Alt+f');
+    await expect(page.locator('.menu-popup')).toBeVisible();
+    await expect(item(page, 'New document')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.menu-popup')).toBeHidden();
+    await title(page, 'View').focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(item(page, 'Preview').or(item(page, 'Edit'))).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#editor')).toBeVisible();
+  });
+
+  test('File > Recent files opens a file in a new tab', async ({ page }) => {
+    await loadRecent(page);
+    await title(page, 'File').click();
+    await item(page, 'Recent files').hover();
+    await page.locator('.menu-sub [role=menuitem]', { hasText: 'third.md' }).click();
+    await expect(page.locator('#tabbar [role=tab][aria-selected=true] .tab-name')).toHaveText('third.md');
+  });
+
+  test('View > Dark theme and Help > About', async ({ page }) => {
+    await title(page, 'View').click();
+    await item(page, 'Theme').hover();
+    await page.locator('.menu-sub [role=menuitemcheckbox]', { hasText: 'Light' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await title(page, 'Help').click();
+    await item(page, 'About Mdot').click();
+    await expect(page.locator('#about')).toBeVisible();
+    await expect(page.locator('#about-version')).toContainText('Version');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#about')).toBeHidden();
+  });
+
+  test('Edit menu: undo and select all work in the editor, copy is available when reading', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).pressSequentially('QQQ');
+    await title(page, 'Edit').click();
+    await item(page, 'Undo').click();
+    await expect.poll(() => edText(page)).not.toContain('QQQ');
+    await title(page, 'Edit').click();
+    await item(page, 'Select all').click();
+    const [a, b] = await edSel(page);
+    expect(b - a).toBe((await edText(page)).length);
+    await page.keyboard.press(`${mod}+e`);
+    await title(page, 'Edit').click();
+    await expect(item(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
+    await expect(item(page, 'Copy')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('a click outside closes the menu', async ({ page }) => {
+    await title(page, 'File').click();
+    await expect(page.locator('.menu-popup')).toBeVisible();
+    await page.locator('.markdown-body h1').click();
+    await expect(page.locator('.menu-popup')).toBeHidden();
+  });
+
+  test('Help > Check for updates says when up to date', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('mock.latestRelease', JSON.stringify({ tag_name: 'v0.3.0', draft: false, prerelease: false, html_url: 'https://github.com/sbugrayy/mdot/releases/tag/v0.3.0' })));
+    await title(page, 'Help').click();
+    await item(page, 'Check for updates').click();
+    await expect(page.locator('#toast')).toHaveText('Mdot is up to date.');
+  });
+});
+
+async function loadRecent(page: Page): Promise<void> {
+  await page.evaluate(() => (window as any).__mock.loadFile('/sample/third.md'));
+  await expect(page.locator('#tabbar [role=tab]')).toHaveCount(2);
+  await page.locator('#tabbar [role=tab]', { hasText: 'README.md' }).click();
+}
+
+test.describe('split view', () => {
+  const box = async (page: Page, sel: string) => (await page.locator(sel).boundingBox())!;
+
+  test('Ctrl+\\ shows source and preview side by side, and typing updates the preview', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await expect(page.locator('#viewer')).toBeVisible();
+    await expect(page.locator('#split-toggle')).toHaveAttribute('aria-pressed', 'true');
+    const e = await box(page, '#editor');
+    const v = await box(page, '#viewer');
+    expect(v.x).toBeGreaterThanOrEqual(e.x + e.width - 1);
+    await expect(page.locator('#editor .cm-gutters')).toBeVisible(); // source view: line numbers
+    await content(page).press(`${mod}+Home`);
+    await content(page).pressSequentially('# Brand new title\n\n');
+    await expect(page.locator('#viewer .markdown-body h1').first()).toHaveText('Brand new title');
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+  });
+
+  test('the divider moves with the keyboard and the ratio is kept within limits', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor')).toBeVisible();
+    const before = (await box(page, '#editor')).width;
+    await page.locator('#split-divider').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await box(page, '#editor')).width).toBeGreaterThan(before + 20);
+    for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowRight');
+    const w = (await box(page, '#editor')).width;
+    expect(w / page.viewportSize()!.width).toBeLessThanOrEqual(0.76);
+    await page.locator('#split-divider').dblclick();
+    await expect.poll(async () => Math.round((await box(page, '#editor')).width)).toBeLessThanOrEqual(Math.round(before) + 1);
+  });
+
+  test('dragging the divider changes the split', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor')).toBeVisible();
+    const d = await box(page, '#split-divider');
+    const before = (await box(page, '#editor')).width;
+    await page.mouse.move(d.x + d.width / 2, d.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(d.x + d.width / 2 - 150, d.y + 200, { steps: 5 });
+    await page.mouse.up();
+    expect((await box(page, '#editor')).width).toBeLessThan(before - 100);
+  });
+
+  test('scrolling the source scrolls the preview', async ({ page }) => {
+    await page.goto('/?file=/sample/long.md');
+    await expect(page.locator('.markdown-body h2').first()).toHaveText('Section 1');
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.evaluate(() => {
+      const ed = (window as any).__mdTest.editor;
+      ed.view.scrollDOM.scrollTop = 1500;
+    });
+    await expect.poll(() => page.locator('#viewer').evaluate((el) => el.scrollTop)).toBeGreaterThan(200);
+  });
+
+  test('Ctrl+E from the split goes to reading; Ctrl+\\ again from edit returns to the split', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#split-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeHidden();
+    await expect(page.locator('#viewer')).toBeVisible();
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#viewer')).toBeHidden();
+    await expect(page.locator('#editor')).toBeVisible();
+  });
+
+  test('leaving the split restores live editing, not the source view', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor .cm-gutters')).toHaveCount(0);
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor .cm-gutters')).toBeVisible();
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor .cm-gutters')).toHaveCount(0);
+  });
+
+  test('a narrow window shows the editor alone, and the split returns when it widens', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await page.setViewportSize({ width: 600, height: 700 });
+    await expect(page.locator('#viewer')).toBeHidden();
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(page.locator('#viewer')).toBeVisible();
+  });
+
+  test('in a narrow window the split cannot be started', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 700 });
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#toast')).toHaveText('The window is too narrow for the split view');
+    await expect(page.locator('#editor')).toBeHidden();
+  });
+
+  test('each tab remembers whether it was split', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await page.evaluate(() => (window as any).__mock.loadFile('/sample/third.md'));
+    await expect(page.locator('#viewer .markdown-body h1')).toHaveText('Third');
+    await expect(page.locator('#editor')).toBeHidden(); // the new tab is reading
+    await page.keyboard.press(`${mod}+1`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await expect(page.locator('#viewer')).toBeVisible();
+  });
+
+  test('View > Split view in the menu toggles it', async ({ page }) => {
+    await page.locator('#menubar .menu-title', { hasText: 'View' }).click();
+    await page.locator('.menu-popup [role^=menuitem]', { hasText: 'Split view' }).click();
+    await expect(page.locator('#split-toggle')).toHaveAttribute('aria-pressed', 'true');
   });
 });

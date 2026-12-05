@@ -105,10 +105,18 @@ interface MockState {
   openedWindows: string[];
   createAnswer: string | null;
   dragOver: (over: boolean) => void;
+  /** What the unsaved-changes dialog answers, and the file names it was asked about. */
+  unsavedAnswer: 'save' | 'discard' | 'cancel';
+  unsavedAsked: string[];
+  closeWindowCalls: number;
+  /** Simulates the OS opening a file in this window, files dropped on it, and the window's close button. */
+  loadFile: (path: string) => void;
+  dropFiles: (paths: string[]) => void;
+  requestClose: () => Promise<boolean>;
 }
 
 export function createMockPlatform(): Platform {
-  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE, '/sample/long.md': LONG, '/sample/list.md': LIST, '/sample/code.md': CODE, '/sample/short.md': SHORT, '/sample/big.md': BIG, '/sample/table-link.md': TABLE_LINK };
+  const files: Record<string, string> = { '/sample/README.md': SAMPLE, '/sample/edge.md': EDGE, '/sample/long.md': LONG, '/sample/list.md': LIST, '/sample/code.md': CODE, '/sample/short.md': SHORT, '/sample/big.md': BIG, '/sample/table-link.md': TABLE_LINK, '/sample/docs/other.md': '# Other\n\nSecond document.\n', '/sample/third.md': '# Third\n\nThe third document.\n' };
   const stamps: Record<string, { modified: number; size: number }> = {};
   for (const [p, c] of Object.entries(files)) stamps[p] = { modified: 1, size: c.length };
   const state: MockState = {
@@ -122,7 +130,14 @@ export function createMockPlatform(): Platform {
     },
     saved: [], openedUrls: [], openedWindows: [],
     createAnswer: '/sample/Untitled.md',
-    dragOver: () => {} };
+    dragOver: () => {},
+    unsavedAnswer: 'discard',
+    unsavedAsked: [],
+    closeWindowCalls: 0,
+    loadFile: () => {},
+    dropFiles: () => {},
+    requestClose: async () => true,
+  };
   (window as unknown as { __mock: MockState }).__mock = state;
   
   return {
@@ -144,16 +159,19 @@ export function createMockPlatform(): Platform {
       state.saved.push({ path, contents });
     },
     pickFile: async () => '/sample/README.md',
-    openWindow: async (path) => void state.openedWindows.push(path),
+    openWindow: async (path) => void state.openedWindows.push(path ?? ''),
     documentLoaded: async () => {},
     openUrl: async (url) => {
       if (url.includes('fail.example')) throw new Error('Not allowed to open this URL');
       state.openedUrls.push(url);
     },
     setTitle: async (title) => void (document.title = title),
-    closeWindow: async () => {},
+    closeWindow: async () => void state.closeWindowCalls++,
     imageUrl: () => PIC,
-    confirmUnsaved: async () => 'discard',
+    confirmUnsaved: async (name) => {
+      state.unsavedAsked.push(name);
+      return state.unsavedAnswer;
+    },
     showError: async (msg) => void state.errors.push(msg),
     documentStamp: async (path) => stamps[path] ?? null,
     confirmReload: async (name) => {
@@ -167,8 +185,12 @@ export function createMockPlatform(): Platform {
       if (!raw) throw new Error('offline');
       return JSON.parse(raw);
     },
-    onLoadFile: async () => {},
-    onFileDrop: async () => {},
+    onLoadFile: async (cb) => {
+      state.loadFile = cb;
+    },
+    onFileDrop: async (cb) => {
+      state.dropFiles = cb;
+    },
     onFileDrag: async (cb) => {
       state.dragOver = cb;
     },
@@ -180,6 +202,8 @@ export function createMockPlatform(): Platform {
       }
       return path;
     },
-    onCloseRequested: async () => {},
+    onCloseRequested: async (cb) => {
+      state.requestClose = cb;
+    },
   };
 }

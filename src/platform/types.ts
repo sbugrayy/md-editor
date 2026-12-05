@@ -8,7 +8,8 @@ export interface Platform {
   readDocument(path: string): Promise<string>;
   saveDocument(path: string, contents: string): Promise<void>;
   pickFile(): Promise<string | null>;
-  openWindow(path: string): Promise<void>;
+  /** A new window; with a path it shows that file, with null the welcome screen. */
+  openWindow(path: string | null): Promise<void>;
   documentLoaded(): Promise<void>;
   openUrl(url: string): Promise<void>;
   setTitle(title: string): Promise<void>;

@@ -10,9 +10,12 @@ that already ships with your operating system instead of bundling a browser.
 
 ![Mdot showing a Markdown document](docs/images/screenshot-light.png)
 
+![Split view: source on the left, live preview on the right](docs/images/screenshot-split.png)
+
 ## Features
 
-- Opens `.md` / `.markdown` files with a double-click, in reading mode
+- Opens `.md` / `.markdown` files with a double-click, in reading mode, each in its own **tab**
+- **Menu bar** (File, Edit, View, Help) with recent files and an About dialog
 - GitHub-style rendering: tables, task lists, highlighted code, images, math (KaTeX), diagrams (Mermaid)
 - **Outline** of the document's headings on the left; the section you're reading is highlighted; drag the divider to make it wider or narrower
 - **Find in document**, case-insensitive and aware of Turkish `İ`/`ı`
@@ -20,6 +23,7 @@ that already ships with your operating system instead of bundling a browser.
 - **Copy** button on code blocks
 - **Reloads automatically** when another program changes the file (asks first if you have unsaved edits)
 - **Typora-style editing** (`Ctrl/Cmd+E`): you see headings, bold text, links, images, tables, math and diagrams while you type; the Markdown marks appear only where the cursor is. `Ctrl/Cmd+/` shows the plain source. Saving changes only what you changed; line endings and encoding are kept exactly as they were
+- **Split view** (`Ctrl/Cmd+\\`): source on the left, preview on the right, a draggable divider, and both panes scroll together
 - **Formatting toolbar** while editing: bold, italic, strikethrough, heading, link, image, quote, code block, lists and table. The source view (`Ctrl/Cmd+/`) adds line numbers and syntax colours
 - **Status bar** with word, character and line counts, the file type and whether your changes are saved
 - **New document** and **recent files** on the start screen, which also shows a clear drop target while you drag a file over the window; window size and position are remembered
@@ -73,7 +77,11 @@ Mdot is free and open source and is not code-signed, so your system will warn yo
 | Switch between reading and editing | `Ctrl+E` | `Cmd+E` |
 | Save | `Ctrl+S` | `Cmd+S` |
 | Open a file | `Ctrl+O` | `Cmd+O` |
-| Close window | `Ctrl+W` | `Cmd+W` |
+| Close tab | `Ctrl+W` | `Cmd+W` |
+| Close window | `Ctrl+Shift+W` | `Cmd+Shift+W` |
+| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| Go to tab 1–9 | `Ctrl+1` … `Ctrl+9` | `Cmd+1` … `Cmd+9` |
+| Split view (source and preview) | `Ctrl+\` | `Cmd+\` |
 | Find in document | `Ctrl+F` | `Cmd+F` |
 | Show/hide the outline | `Ctrl+Shift+L` | `Cmd+Shift+L` |
 | Bigger / smaller / normal text | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | `Cmd+=` / `Cmd+-` / `Cmd+0` |

@@ -5,6 +5,18 @@ Downloads are on the [Releases page](https://github.com/sbugrayy/mdot/releases).
 
 ## [Unreleased]
 
+### Workspace
+- **Tabs.** A window holds several documents. Files you open (Open, drag and drop, recent files, links between
+  documents, files opened from the system) get their own tab; a file that is already open is shown instead of
+  opened twice. Each tab keeps its unsaved text, undo history, cursor and scroll position. Closing a tab or the
+  window asks about every unsaved tab.
+- **Menu bar** with File, Edit, View and Help, including recent files, an About dialog, and a manual
+  "Check for updates". It works with the keyboard (Alt+letter, arrow keys).
+- **Split view.** Source on the left, live preview on the right, a draggable divider, and the two panes scroll
+  together. Open it from View > Split view or with `Ctrl/Cmd+\`. Narrow windows show the editor alone.
+- `Ctrl/Cmd+W` now closes the tab (the last one returns to the start screen); `Ctrl/Cmd+Shift+W` closes the
+  window. `Ctrl+Tab` / `Ctrl+Shift+Tab` and `Ctrl/Cmd+1…9` switch tabs.
+
 ### Design
 - A new look built on design tokens: dark first, with a derived light theme, Inter and JetBrains Mono, and
   Lucide icons. Choose System, Dark or Light in the new settings panel (which also has the text size).

@@ -53,4 +53,22 @@ describe('live editor shortcuts', () => {
   it('Ctrl+B is no longer global', () => {
     expect(matchShortcut(key('b', { ctrlKey: true }), false)).toBeNull();
   });
+  it('Ctrl+W closes the tab, Ctrl+Shift+W the window', () => {
+    expect(matchShortcut(key('w', { ctrlKey: true }), false)).toBe('close');
+    expect(matchShortcut(key('W', { ctrlKey: true, shiftKey: true }), false)).toBe('closeWindow');
+  });
+  it('Ctrl+Tab and Ctrl+Shift+Tab switch tabs, also on mac', () => {
+    expect(matchShortcut(key('Tab', { ctrlKey: true }), false)).toBe('nextTab');
+    expect(matchShortcut(key('Tab', { ctrlKey: true, shiftKey: true }), false)).toBe('prevTab');
+    expect(matchShortcut(key('Tab', { ctrlKey: true }), true)).toBe('nextTab');
+    expect(matchShortcut(key('Tab', { metaKey: true }), true)).toBeNull();
+  });
+  it('Ctrl+1…9 go to a tab, Ctrl+0 is still zoom reset', () => {
+    expect(matchShortcut(key('3', { ctrlKey: true }), false)).toBe('tab3');
+    expect(matchShortcut(key('9', { metaKey: true }), true)).toBe('tab9');
+    expect(matchShortcut(key('0', { ctrlKey: true }), false)).toBe('zoomReset');
+  });
+  it('Ctrl+\\ toggles the split view', () => {
+    expect(matchShortcut(key('\\', { ctrlKey: true }), false)).toBe('split');
+  });
 });

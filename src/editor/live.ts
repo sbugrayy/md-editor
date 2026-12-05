@@ -1,4 +1,4 @@
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, redo, selectAll, undo } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
@@ -32,6 +32,12 @@ const sourceHighlight = HighlightStyle.define([
   { tag: t.list, color: 'var(--hl-number)' },
   { tag: t.meta, color: 'var(--muted)' },
 ]);
+
+interface SavedEditor {
+  state: EditorState;
+  source: boolean;
+  scroll: number;
+}
 
 class CodeMirrorEditor implements LiveEditor {
   readonly view: EditorView;
@@ -68,7 +74,8 @@ class CodeMirrorEditor implements LiveEditor {
         { key: 'Mod-k', run: (v) => (v.dispatch(insertLink(v.state)), true) },
         { key: 'Mod-`', run: (v) => (v.dispatch(toggleWrap(v.state, '`')), true) },
         { key: 'Mod-/', run: () => (this.setSourceMode(!this.source), true) },
-        ...defaultKeymap,
+        // Mod-\ is "jump to bracket" by default; the app uses it for the split view.
+        ...defaultKeymap.filter((k) => k.key !== 'Mod-\\'),
         ...historyKeymap,
       ]),
       EditorView.updateListener.of((u) => {
@@ -125,6 +132,29 @@ class CodeMirrorEditor implements LiveEditor {
     v.focus();
   }
 
+  runEdit(action: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'): void {
+    const v = this.view;
+    v.focus();
+    if (action === 'undo') undo(v);
+    else if (action === 'redo') redo(v);
+    else if (action === 'selectAll') selectAll(v);
+    else if (action === 'paste') {
+      void navigator.clipboard
+        ?.readText()
+        .then((t) => v.dispatch({ ...v.state.replaceSelection(t), userEvent: 'input.paste', scrollIntoView: true }))
+        .catch(() => {});
+    } else {
+      const { from, to } = v.state.selection.main;
+      if (from === to) return;
+      void navigator.clipboard
+        ?.writeText(v.state.sliceDoc(from, to))
+        .then(() => {
+          if (action === 'cut') v.dispatch({ changes: { from, to }, userEvent: 'delete.cut', scrollIntoView: true });
+        })
+        .catch(() => {});
+    }
+  }
+
   private createState(text: string): EditorState {
     return EditorState.create({ doc: text, extensions: this.extensions() });
   }
@@ -147,6 +177,30 @@ class CodeMirrorEditor implements LiveEditor {
     this.view.scrollDOM.scrollTop = scroll;
     this.remeasure();
     requestAnimationFrame(() => this.remeasure()); // again once the editor is laid out
+  }
+
+  saveState(): unknown {
+    const saved: SavedEditor = { state: this.view.state, source: this.source, scroll: this.view.scrollDOM.scrollTop };
+    return saved;
+  }
+
+  restoreState(saved: unknown | null, text: string): void {
+    const s = saved as SavedEditor | null;
+    this.replacing = true;
+    try {
+      this.source = s?.source ?? false;
+      this.view.setState(s ? s.state : this.createState(text));
+    } finally {
+      this.replacing = false;
+    }
+    const scroll = s?.scroll ?? 0;
+    this.view.scrollDOM.scrollTop = scroll;
+    this.sourceListeners.forEach((cb) => cb(this.source));
+    this.remeasure();
+    requestAnimationFrame(() => {
+      this.remeasure();
+      this.view.scrollDOM.scrollTop = scroll;
+    });
   }
 
   focus(): void {

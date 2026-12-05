@@ -15,6 +15,9 @@
       <button id="update-later" type="button"></button>
     </div>
 
+    <div id="menubar" class="menubar" role="menubar"></div>
+    <div id="tabbar" class="tabbar" role="tablist" hidden></div>
+
     <header id="topbar" class="topbar" hidden>
       <button id="outline-toggle" class="icon-btn" type="button" hidden><span data-icon="panelLeft"></span></button>
       <div class="doc-title">
@@ -24,6 +27,7 @@
       </div>
       <div class="topbar-actions">
         <button id="find-open" class="icon-btn" type="button"><span data-icon="search"></span></button>
+        <button id="split-toggle" class="icon-btn" type="button" aria-pressed="false" hidden><span data-icon="columns"></span></button>
         <button id="source" class="btn btn-ghost" type="button" aria-pressed="false" hidden>
           <span data-icon="code"></span><span id="source-label"></span>
         </button>
@@ -116,6 +120,8 @@
     </main>
     <div id="editor" class="editor" hidden></div>
 
+    <div id="split-divider" class="split-divider" role="separator" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" hidden></div>
+
     <footer id="statusbar" class="statusbar" hidden>
       <span id="status-save" class="status-save" data-state="saved"></span>
       <span class="status-spacer"></span>
@@ -151,6 +157,23 @@
         </div>
       </section>
     </div>
+
+    <div id="about" class="about" hidden>
+      <div class="about-card" role="dialog" aria-modal="true" aria-labelledby="about-title">
+        <div id="about-logo" class="about-logo"></div>
+        <h2 id="about-title"></h2>
+        <p id="about-version" class="about-version"></p>
+        <p id="about-desc"></p>
+        <p id="about-license" class="about-license"></p>
+        <div class="about-actions">
+          <button id="about-project" class="btn" type="button"></button>
+          <button id="about-issues" class="btn" type="button"></button>
+          <button id="about-close" class="btn btn-primary" type="button"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <div id="drop-overlay" class="drop-overlay" aria-hidden="true" hidden>
       <div class="drop-card"><span data-icon="cloudUpload" data-icon-size="32"></span><span id="drop-overlay-text"></span></div>
