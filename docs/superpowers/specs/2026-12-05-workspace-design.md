@@ -1,6 +1,6 @@
 # Mdot çalışma alanı: sekmeler, menü çubuğu, bölünmüş görünüm
 
-Tarih: 2026-12-05 · Durum: onay bekliyor · Dal: `claude/workspace`
+Tarih: 2026-12-05 · Durum: onaylandı ve uygulandı · Dal: `claude/workspace`
 
 ## 1. Amaç ve neden
 
@@ -71,7 +71,7 @@ Menü çubuğu
 - Düzen: solda tek `LiveEditor` kaynak modunda (satır numaraları, sözdizimi renkleri, biçim çubuğu), sağda `renderMarkdown` çıktısı (mevcut okuma görünümüyle aynı bileşen: mermaid, kod kopyalama, yerel resimler). Önizleme yazarken 150 ms gecikmeyle yenilenir, eski render iptal edilir (mevcut `renderSeq` mantığı).
 - Ayırıcı: sürüklenir, klavyeyle (ok tuşları) ayarlanır, çift tıkla %50; oran tercihlerde saklanır, en az %25.
 - Kaydırma eşleme: kaynakta üstteki satıra göre önizleme aynı satır elemanına (`topSourceLine`/`elementForLine` mevcut) kaydırılır, tersi de olur; döngü bir bayrakla engellenir.
-- Anahat ve bulma: önizleme panelini kullanır (bulma iki panelde de vurgular; sayı kaynağa göre). Anahat tıklaması iki paneli kaydırır.
+- Anahat ve bulma: bulma bölünmüşte kaynak editöründe çalışır (eşleşme seçilir, önizleme birlikte kayar; önizlemede ayrıca vurgulama yok — uygulamada sadeleştirildi). Anahat tıklaması editörü kaydırır, önizleme eşlenir.
 - Dar pencere (< 720 px): bölünmüş mod seçilirse otomatik tek panele (düzenleme) düşer, düğme pasif ve ipucu verir; genişleyince bölünmüş geri döner.
 - Sekme başına mod saklanır; kaynak görünümü (`setSourceMode`) bölünmüşte zaten açıktır, düzenleme moduna dönünce önceki hali geri gelir.
 
