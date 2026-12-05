@@ -5,6 +5,7 @@ import { FileWatcher } from './document/watch';
 import { Tabs } from './document/tabs';
 import { renderTabBar } from './view/tabbar';
 import { buildMenus, type MenuContext } from './view/menu';
+import { clampSplit } from './view/split';
 import { mountMenuBar } from './view/menubar';
 import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs, ZOOM_STEPS } from './prefs';
 import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markdown/mermaid';
@@ -73,6 +74,8 @@ function startApp(platform: Platform): void {
   const outlineNav = $('#outline');
   const outlineList = $('#outline ul');
   const outlineBtn = $<HTMLButtonElement>('#outline-toggle');
+  const splitBtn = $<HTMLButtonElement>('#split-toggle');
+  const splitDivider = $('#split-divider');
 
   const findbar = $('#findbar');
   const findInput = $<HTMLInputElement>('#find-input');
@@ -117,7 +120,9 @@ function startApp(platform: Platform): void {
     id: number;
     path: string;
     doc: DocState;
-    mode: 'read' | 'edit';
+    mode: 'read' | 'edit' | 'split';
+    /** Whether the editor showed the source before the split view forced it on. */
+    sourceBeforeSplit: boolean;
     /** Editor snapshot (text, selection, undo history, scroll), kept while another tab is shown. */
     editorState: unknown | null;
     readScroll: number;
@@ -129,7 +134,7 @@ function startApp(platform: Platform): void {
   let nextTabId = 1;
   /** Mirrors of the active tab, so the rest of this file reads as before. */
   let doc: DocState | null = null;
-  let mode: 'read' | 'edit' = 'read';
+  let mode: 'read' | 'edit' | 'split' = 'read';
   /** The tab whose text the shared editor currently holds. */
   let editorOwner: Tab | null = null;
   let renderSeq = 0;
@@ -156,6 +161,10 @@ function startApp(platform: Platform): void {
   $('#settings-btn').title = strings.settingsTooltip;
   $('#settings-btn').setAttribute('aria-label', strings.settings);
   $('#settings-panel').setAttribute('aria-label', strings.settings);
+  const splitTip = `${strings.splitView} (${platform.isMac ? 'Cmd' : 'Ctrl'}+\\)`;
+  splitBtn.title = splitTip;
+  splitBtn.setAttribute('aria-label', strings.splitView);
+  splitDivider.setAttribute('aria-label', strings.splitView);
   $('#find-open').title = strings.findTooltip;
   $('#find-open').setAttribute('aria-label', strings.find);
   for (const [id, label] of [['#zoom-out', strings.zoomOutLabel], ['#zoom-in', strings.zoomInLabel]] as const) {
@@ -312,13 +321,21 @@ function startApp(platform: Platform): void {
     welcome.hidden = hasDoc;
     topbar.hidden = !hasDoc;
     statusbar.hidden = !hasDoc;
-    toolbar.hidden = !hasDoc || mode !== 'edit';
+    const editing = hasDoc && mode !== 'read';
+    const split = hasDoc && splitActive();
+    toolbar.hidden = !editing;
     document.body.classList.toggle('has-doc', hasDoc);
-    document.body.classList.toggle('mode-edit', hasDoc && mode === 'edit');
+    document.body.classList.toggle('mode-edit', editing);
+    document.body.classList.toggle('mode-split', split);
     toggleBtn.hidden = !hasDoc;
-    viewer.hidden = !hasDoc || mode !== 'read';
-    editorHost.hidden = !hasDoc || mode !== 'edit';
-    sourceBtn.hidden = !hasDoc || mode !== 'edit';
+    viewer.hidden = !hasDoc || (mode !== 'read' && !split);
+    editorHost.hidden = !hasDoc || mode === 'read';
+    sourceBtn.hidden = !editing || split;
+    splitBtn.hidden = !hasDoc;
+    splitBtn.setAttribute('aria-pressed', String(mode === 'split'));
+    splitDivider.hidden = !split;
+    shownSplit = split;
+    applySplitRatio();
     setText('#source-label', strings.sourceView);
     sourceBtn.title = strings.sourceViewTooltip;
     setText('#toggle-label', mode === 'read' ? strings.edit : strings.preview);
@@ -344,6 +361,7 @@ function startApp(platform: Platform): void {
     outlineNav.setAttribute('aria-label', strings.outline);
     document.body.classList.toggle('outline-open', open && !isNarrow());
     document.body.classList.toggle('outline-overlay', open && isNarrow());
+    applySplitRatio();
   }
 
   function toggleOutline(): void {
@@ -452,7 +470,7 @@ function startApp(platform: Platform): void {
 
   /** Recount matches after the text changed, without moving the caret. */
   function refreshEditHits(): void {
-    if (findbar.hidden || mode !== 'edit') return;
+    if (findbar.hidden || mode === 'read') return;
     textHits = findAll(live?.getText() ?? '', findInput.value);
     current = Math.min(current, Math.max(0, textHits.length - 1));
     const n = textHits.length;
@@ -482,7 +500,7 @@ function startApp(platform: Platform): void {
     if (!doc) return;
     findLabels();
     findbar.hidden = false;
-    const selected = mode === 'edit' ? (live?.selectedText() ?? '') : '';
+    const selected = mode !== 'read' ? (live?.selectedText() ?? '') : '';
     if (selected && !selected.includes('\n')) findInput.value = selected;
     findInput.focus();
     findInput.select();
@@ -494,7 +512,7 @@ function startApp(platform: Platform): void {
     clearHighlight(article);
     marks = [];
     textHits = [];
-    if (mode === 'edit') live?.focus();
+    if (mode !== 'read') live?.focus();
   }
 
   let findTimer = 0;
@@ -636,9 +654,14 @@ function startApp(platform: Platform): void {
       const ed = await ensureEditor();
       if (tabs.active() !== tab) return;
       attachEditor(ed, tab);
+      if (mode === 'split') ed.setSourceMode(true);
       setHeadings(headingsFromSource(tab.doc.body));
       if (!findbar.hidden) runSearch(false);
       ed.focus();
+      if (mode === 'split') {
+        await render();
+        syncScroll('editor', true);
+      }
     }
     updateActiveHeading();
     void tab.watcher.check();
@@ -715,6 +738,7 @@ function startApp(platform: Platform): void {
       live?.setText(tab.doc.body); // keeps selection (clamped) and scroll; history starts over
       setHeadings(headingsFromSource(tab.doc.body));
       refreshEditHits(); // find offsets refer to the old text
+      if (mode === 'split') await render();
     }
     updateTitle();
     updateStats(true);
@@ -764,6 +788,7 @@ function startApp(platform: Platform): void {
       path,
       doc: new DocState(path, raw),
       mode: 'read',
+      sourceBeforeSplit: false,
       editorState: null,
       readScroll: 0,
       pendingChange: false,
@@ -848,8 +873,12 @@ function startApp(platform: Platform): void {
       editTops = null;
       refreshSourceHeadings();
       refreshEditHits();
+      schedulePreview();
     });
-    ed.onScroll(scheduleSpy);
+    ed.onScroll(() => {
+      scheduleSpy();
+      syncScroll('editor');
+    });
     ed.onSourceModeChange((on) => sourceBtn.setAttribute('aria-pressed', String(on)));
     live = ed;
     if (import.meta.env.DEV) (window as unknown as { __mdTest: { editor: LiveEditor } }).__mdTest.editor = ed;
@@ -857,26 +886,34 @@ function startApp(platform: Platform): void {
   }
 
   let opening = false;
+  /** The mode change in progress; the split toggle waits for it instead of being dropped. */
+  let modeBusy: Promise<unknown> = Promise.resolve();
   async function toggle(): Promise<void> {
     if (!doc || opening) return; // ignore presses while the editor is opening
     opening = mode === 'read';
-    try {
-      await switchMode();
-    } finally {
-      opening = false;
-    }
+    const run = switchMode().finally(() => (opening = false));
+    modeBusy = run.catch(() => {});
+    await run;
   }
 
-  async function switchMode(): Promise<void> {
+  /** Edit or split view is wanted but the window is too narrow: the editor is shown alone. */
+  function splitActive(): boolean {
+    return mode === 'split' && !isNarrow();
+  }
+
+  /** `target`: which editing view to open when coming from reading. */
+  async function switchMode(target: 'edit' | 'split' = 'edit'): Promise<void> {
     if (!doc) return;
+    const tab = tabs.active()!;
     if (mode === 'read') {
       // Open the editor at the line that is at the top of the reading view, caret included.
       const line = viewer.scrollTop < 1 ? 0 : topSourceLine(article, viewer.getBoundingClientRect().top);
       const atBottom = isAtBottom(viewer);
       const ed = await ensureEditor();
-      mode = 'edit';
+      mode = target;
       showMode(); // visible first, so the editor can measure its lines
-      attachEditor(ed, tabs.active()!); // same text as last time: keeps the undo history
+      attachEditor(ed, tab); // same text as last time: keeps the undo history
+      if (target === 'split') enterSourceForSplit(ed, tab);
       setHeadings(headingsFromSource(doc.body));
       if (!findbar.hidden) runSearch(false);
       await new Promise(requestAnimationFrame);
@@ -888,6 +925,7 @@ function startApp(platform: Platform): void {
     } else {
       const atBottom = !!live && live.atBottom();
       const line = !live || live.scrollTop() < 1 ? 0 : live.lineAtTop();
+      if (live) leaveSourceForSplit(live, tab);
       mode = 'read';
       showMode();
       await render();
@@ -899,6 +937,134 @@ function startApp(platform: Platform): void {
       updateActiveHeading();
     }
   }
+
+  // ---- Split view ------------------------------------------------------------------
+
+  /** The split shows plain source on the left; remember what the editor showed before. */
+  function enterSourceForSplit(ed: LiveEditor, tab: Tab): void {
+    tab.sourceBeforeSplit = ed.isSourceMode();
+    ed.setSourceMode(true);
+  }
+  function leaveSourceForSplit(ed: LiveEditor, tab: Tab): void {
+    if (mode === 'split') ed.setSourceMode(tab.sourceBeforeSplit);
+  }
+
+  async function toggleSplit(): Promise<void> {
+    await modeBusy;
+    if (!doc) return;
+    const tab = tabs.active()!;
+    if (mode === 'split') {
+      if (live) leaveSourceForSplit(live, tab);
+      mode = 'edit';
+      showMode();
+      live?.remeasure();
+      live?.focus();
+      return;
+    }
+    if (isNarrow()) return toast(strings.splitNeedsRoom);
+    if (mode === 'read') {
+      opening = true;
+      const run = switchMode('split').finally(() => (opening = false));
+      modeBusy = run.catch(() => {});
+      await run;
+    } else if (live) {
+      enterSourceForSplit(live, tab);
+      mode = 'split';
+      showMode();
+      live.remeasure();
+    }
+    await render();
+    syncScroll('editor', true);
+    live?.focus();
+  }
+
+  let shownSplit = false;
+  function applySplitRatio(): void {
+    const avail = window.innerWidth - (document.body.classList.contains('outline-open') ? outlineNav.offsetWidth : 0);
+    const ratio = clampSplit(prefs.splitRatio, avail);
+    document.body.style.setProperty('--split', String(ratio));
+  }
+
+  let previewTimer = 0;
+  /** Re-renders the preview shortly after typing stops; an older render is dropped by `renderSeq`. */
+  function schedulePreview(): void {
+    if (!splitActive()) return;
+    clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(async () => {
+      await render();
+      syncScroll('editor', true);
+    }, 150);
+  }
+
+  let ignoreEditorScrollUntil = 0;
+  let ignoreViewerScrollUntil = 0;
+  /** Keeps the other pane at the same place in the document. Scrolling one pane scrolls the other, once. */
+  function syncScroll(from: 'editor' | 'viewer', force = false): void {
+    if (!splitActive() || !live) return;
+    const now = performance.now();
+    if (from === 'editor') {
+      if (!force && now < ignoreEditorScrollUntil) return;
+      ignoreViewerScrollUntil = now + 120;
+      const line = live.scrollTop() < 1 ? 0 : live.lineAtTop();
+      const el = line === 0 ? null : elementForLine(article, line);
+      viewer.scrollTop = live.atBottom()
+        ? viewer.scrollHeight
+        : el
+          ? viewer.scrollTop + el.getBoundingClientRect().top - viewer.getBoundingClientRect().top + pixelOffsetForLine(el, line)
+          : 0;
+    } else {
+      if (now < ignoreViewerScrollUntil) return;
+      ignoreEditorScrollUntil = now + 120;
+      if (viewer.scrollTop < 1) live.scrollToLine(0);
+      else if (isAtBottom(viewer)) live.scrollToBottom();
+      else live.scrollToLine(topSourceLine(article, viewer.getBoundingClientRect().top));
+    }
+  }
+
+  splitBtn.addEventListener('click', () => void toggleSplit());
+  viewer.addEventListener('scroll', () => syncScroll('viewer'));
+
+  // The divider: drag, arrow keys, double-click for half and half.
+  function setSplitRatio(ratio: number, save: boolean): void {
+    const avail = window.innerWidth - (document.body.classList.contains('outline-open') ? outlineNav.offsetWidth : 0);
+    const clamped = clampSplit(ratio, avail);
+    prefs.splitRatio = clamped;
+    if (save) persist({ splitRatio: clamped });
+    applySplitRatio();
+    splitDivider.setAttribute('aria-valuenow', String(Math.round(clamped * 100)));
+    live?.remeasure();
+  }
+  splitDivider.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    setSplitRatio(prefs.splitRatio + (e.key === 'ArrowRight' ? 0.03 : -0.03), true);
+  });
+  splitDivider.addEventListener('dblclick', () => setSplitRatio(0.5, true));
+  splitDivider.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    splitDivider.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing');
+    const left = outlineNav.hidden ? 0 : outlineNav.offsetWidth;
+    const move = (ev: PointerEvent) => setSplitRatio((ev.clientX - left) / (window.innerWidth - left), false);
+    const up = () => {
+      splitDivider.removeEventListener('pointermove', move);
+      splitDivider.removeEventListener('pointerup', up);
+      splitDivider.removeEventListener('pointercancel', up);
+      document.body.classList.remove('resizing');
+      persist({ splitRatio: prefs.splitRatio });
+    };
+    splitDivider.addEventListener('pointermove', move);
+    splitDivider.addEventListener('pointerup', up);
+    splitDivider.addEventListener('pointercancel', up);
+  });
+  // A window that becomes too narrow shows the editor alone, and the split returns when it widens.
+  window.addEventListener('resize', () => {
+    if (mode === 'split' && splitActive() !== shownSplit) {
+      showMode();
+      if (splitActive()) void render();
+    } else applySplitRatio();
+  });
 
   async function newDocument(): Promise<void> {
     const path = await platform.createDocument(strings.newDocumentName).catch((e) => (reportError(e), null));
@@ -948,6 +1114,7 @@ function startApp(platform: Platform): void {
       const t = tabs.list[Number(shortcut.slice(3)) - 1];
       if (t) void activateTab(t.id);
     }
+    else if (shortcut === 'split') void toggleSplit();
     else if (shortcut === 'outline') toggleOutline();
     else if (shortcut === 'find') openFind();
     else if (shortcut === 'zoomIn') zoom(1);
@@ -961,8 +1128,8 @@ function startApp(platform: Platform): void {
     return {
       isMac: platform.isMac,
       hasDoc: doc !== null,
-      editing: mode === 'edit',
-      split: false,
+      editing: mode !== 'read',
+      split: mode === 'split',
       canSplit: !isNarrow(),
       source: live?.isSourceMode() ?? false,
       outlineAvailable: doc !== null && headings.length >= 2,
@@ -973,7 +1140,7 @@ function startApp(platform: Platform): void {
   }
 
   function editAction(action: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'): void {
-    if (mode === 'edit' && live) return live.runEdit(action);
+    if (mode !== 'read' && live) return live.runEdit(action);
     if (action === 'copy') document.execCommand('copy');
     else if (action === 'selectAll') {
       const range = document.createRange();
@@ -1059,6 +1226,7 @@ function startApp(platform: Platform): void {
       case 'undo': case 'redo': case 'cut': case 'copy': case 'paste': case 'selectAll': return editAction(id);
       case 'find': return openFind();
       case 'toggleMode': return void toggle();
+      case 'split': return void toggleSplit();
       case 'source': return sourceBtn.click();
       case 'outline': return toggleOutline();
       case 'zoomIn': return zoom(1);

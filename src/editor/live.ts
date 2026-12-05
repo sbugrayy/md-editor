@@ -74,7 +74,8 @@ class CodeMirrorEditor implements LiveEditor {
         { key: 'Mod-k', run: (v) => (v.dispatch(insertLink(v.state)), true) },
         { key: 'Mod-`', run: (v) => (v.dispatch(toggleWrap(v.state, '`')), true) },
         { key: 'Mod-/', run: () => (this.setSourceMode(!this.source), true) },
-        ...defaultKeymap,
+        // Mod-\ is "jump to bracket" by default; the app uses it for the split view.
+        ...defaultKeymap.filter((k) => k.key !== 'Mod-\\'),
         ...historyKeymap,
       ]),
       EditorView.updateListener.of((u) => {

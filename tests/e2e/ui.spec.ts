@@ -1097,3 +1097,122 @@ async function loadRecent(page: Page): Promise<void> {
   await expect(page.locator('#tabbar [role=tab]')).toHaveCount(2);
   await page.locator('#tabbar [role=tab]', { hasText: 'README.md' }).click();
 }
+
+test.describe('split view', () => {
+  const box = async (page: Page, sel: string) => (await page.locator(sel).boundingBox())!;
+
+  test('Ctrl+\\ shows source and preview side by side, and typing updates the preview', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await expect(page.locator('#viewer')).toBeVisible();
+    await expect(page.locator('#split-toggle')).toHaveAttribute('aria-pressed', 'true');
+    const e = await box(page, '#editor');
+    const v = await box(page, '#viewer');
+    expect(v.x).toBeGreaterThanOrEqual(e.x + e.width - 1);
+    await expect(page.locator('#editor .cm-gutters')).toBeVisible(); // source view: line numbers
+    await content(page).press(`${mod}+Home`);
+    await content(page).pressSequentially('# Brand new title\n\n');
+    await expect(page.locator('#viewer .markdown-body h1').first()).toHaveText('Brand new title');
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+  });
+
+  test('the divider moves with the keyboard and the ratio is kept within limits', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor')).toBeVisible();
+    const before = (await box(page, '#editor')).width;
+    await page.locator('#split-divider').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await box(page, '#editor')).width).toBeGreaterThan(before + 20);
+    for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowRight');
+    const w = (await box(page, '#editor')).width;
+    expect(w / page.viewportSize()!.width).toBeLessThanOrEqual(0.76);
+    await page.locator('#split-divider').dblclick();
+    await expect.poll(async () => Math.round((await box(page, '#editor')).width)).toBeLessThanOrEqual(Math.round(before) + 1);
+  });
+
+  test('dragging the divider changes the split', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor')).toBeVisible();
+    const d = await box(page, '#split-divider');
+    const before = (await box(page, '#editor')).width;
+    await page.mouse.move(d.x + d.width / 2, d.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(d.x + d.width / 2 - 150, d.y + 200, { steps: 5 });
+    await page.mouse.up();
+    expect((await box(page, '#editor')).width).toBeLessThan(before - 100);
+  });
+
+  test('scrolling the source scrolls the preview', async ({ page }) => {
+    await page.goto('/?file=/sample/long.md');
+    await expect(page.locator('.markdown-body h2').first()).toHaveText('Section 1');
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.evaluate(() => {
+      const ed = (window as any).__mdTest.editor;
+      ed.view.scrollDOM.scrollTop = 1500;
+    });
+    await expect.poll(() => page.locator('#viewer').evaluate((el) => el.scrollTop)).toBeGreaterThan(200);
+  });
+
+  test('Ctrl+E from the split goes to reading; Ctrl+\\ again from edit returns to the split', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#split-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeHidden();
+    await expect(page.locator('#viewer')).toBeVisible();
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#viewer')).toBeHidden();
+    await expect(page.locator('#editor')).toBeVisible();
+  });
+
+  test('leaving the split restores live editing, not the source view', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor .cm-gutters')).toHaveCount(0);
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor .cm-gutters')).toBeVisible();
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#editor .cm-gutters')).toHaveCount(0);
+  });
+
+  test('a narrow window shows the editor alone, and the split returns when it widens', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await page.setViewportSize({ width: 600, height: 700 });
+    await expect(page.locator('#viewer')).toBeHidden();
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(page.locator('#viewer')).toBeVisible();
+  });
+
+  test('in a narrow window the split cannot be started', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 700 });
+    await page.keyboard.press(`${mod}+\\`);
+    await expect(page.locator('#toast')).toHaveText('The window is too narrow for the split view');
+    await expect(page.locator('#editor')).toBeHidden();
+  });
+
+  test('each tab remembers whether it was split', async ({ page }) => {
+    await page.keyboard.press(`${mod}+\\`);
+    await page.evaluate(() => (window as any).__mock.loadFile('/sample/third.md'));
+    await expect(page.locator('#viewer .markdown-body h1')).toHaveText('Third');
+    await expect(page.locator('#editor')).toBeHidden(); // the new tab is reading
+    await page.keyboard.press(`${mod}+1`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await expect(page.locator('#viewer')).toBeVisible();
+  });
+
+  test('View > Split view in the menu toggles it', async ({ page }) => {
+    await page.locator('#menubar .menu-title', { hasText: 'View' }).click();
+    await page.locator('.menu-popup [role^=menuitem]', { hasText: 'Split view' }).click();
+    await expect(page.locator('#split-toggle')).toHaveAttribute('aria-pressed', 'true');
+  });
+});

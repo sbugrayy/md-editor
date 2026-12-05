@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ChevronUp,
   CloudUpload,
+  Columns2,
   Code,
   createElement,
   ExternalLink,
@@ -39,6 +40,7 @@ import {
 const ICONS = {
   bold: Bold,
   check: Check,
+  columns: Columns2,
   chevronDown: ChevronDown,
   chevronRight: ChevronRight,
   chevronUp: ChevronUp,

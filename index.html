@@ -27,6 +27,7 @@
       </div>
       <div class="topbar-actions">
         <button id="find-open" class="icon-btn" type="button"><span data-icon="search"></span></button>
+        <button id="split-toggle" class="icon-btn" type="button" aria-pressed="false" hidden><span data-icon="columns"></span></button>
         <button id="source" class="btn btn-ghost" type="button" aria-pressed="false" hidden>
           <span data-icon="code"></span><span id="source-label"></span>
         </button>
@@ -118,6 +119,8 @@
       <article class="markdown-body"></article>
     </main>
     <div id="editor" class="editor" hidden></div>
+
+    <div id="split-divider" class="split-divider" role="separator" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" hidden></div>
 
     <footer id="statusbar" class="statusbar" hidden>
       <span id="status-save" class="status-save" data-state="saved"></span>

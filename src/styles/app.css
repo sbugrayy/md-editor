@@ -232,6 +232,24 @@ body.dragging .dz-icon { color: var(--accent); animation: bob 0.9s var(--ease) i
 .outline li.active button { color: var(--accent); background: var(--selected); }
 
 body.outline-open .viewer, body.outline-open .editor { left: var(--outline-w); }
+
+/* Split view: source on the left, preview on the right, sharing the area right of the outline. */
+body { --doc-left: 0px; --split: 0.5; }
+body.outline-open { --doc-left: var(--outline-w); }
+body.mode-split .editor { right: auto; left: var(--doc-left); width: calc((100% - var(--doc-left)) * var(--split)); }
+body.mode-split .viewer { left: calc(var(--doc-left) + (100% - var(--doc-left)) * var(--split)); }
+.split-divider {
+  position: fixed;
+  top: var(--chrome-top);
+  bottom: var(--stat-h);
+  left: calc(var(--doc-left) + (100% - var(--doc-left)) * var(--split) - 4px);
+  z-index: var(--z-chrome);
+  width: 9px;
+  cursor: col-resize;
+  outline: none;
+}
+.split-divider::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: var(--border); transition: background var(--dur-fast) var(--ease); }
+.split-divider:hover::after, .split-divider:focus-visible::after, body.resizing .split-divider::after { left: 3px; width: 3px; background: var(--primary); }
 body.outline-overlay .outline { box-shadow: var(--shadow-md); }
 .outline-resizer {
   position: fixed;

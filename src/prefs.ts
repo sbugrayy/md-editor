@@ -10,9 +10,11 @@ export interface Prefs {
   update: UpdateState;
   outlineWidth: number;
   theme: ThemePref;
+  /** Share of the document area taken by the source pane in the split view. */
+  splitRatio: number;
 }
 
-export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [], update: DEFAULT_UPDATE_STATE, outlineWidth: 240, theme: 'system' };
+export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [], update: DEFAULT_UPDATE_STATE, outlineWidth: 240, theme: 'system', splitRatio: 0.5 };
 export const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
 const KEY = 'mdot.prefs';
 const MAX_RECENT = 8;
@@ -38,6 +40,7 @@ export function loadPrefs(storage: Pick<Storage, 'getItem'> | null): Prefs {
         ? o.outlineWidth
         : DEFAULT_PREFS.outlineWidth,
     theme: isThemePref(o.theme) ? o.theme : DEFAULT_PREFS.theme,
+    splitRatio: typeof o.splitRatio === 'number' && o.splitRatio >= 0.2 && o.splitRatio <= 0.8 ? o.splitRatio : DEFAULT_PREFS.splitRatio,
   };
 }
 
