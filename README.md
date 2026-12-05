@@ -48,7 +48,8 @@ an AppImage would have to bundle the whole web engine (70 MB+).
 
 ### First launch: unsigned app warning
 
-Mdot is free and open source and is not code-signed, so your system will warn you once.
+Mdot is free and open source and is not code-signed yet (see the [code signing policy](#code-signing-policy)),
+so your system will warn you once.
 
 - **macOS:** right-click the app in *Applications* → **Open** → **Open**. If macOS says the app is
   "damaged", run this once in Terminal:
@@ -57,6 +58,16 @@ Mdot is free and open source and is not code-signed, so your system will warn yo
   ```
 - **Windows:** on the blue SmartScreen dialog click **More info** → **Run anyway**.
   On older Windows 10 installs without the Edge WebView2 runtime, the installer downloads it.
+
+### Uninstall
+
+- **Windows:** *Settings* → *Apps* → *Installed apps* → **Mdot** → *Uninstall* (or the uninstaller in the
+  start menu folder).
+- **macOS:** drag **Mdot** from *Applications* to the Bin.
+- **Linux:** `sudo apt remove mdot` (deb) or `sudo dnf remove mdot` (rpm).
+
+Mdot keeps only its settings (recent files, text size, window position) in the web view's local storage;
+deleting the app's data folder removes them.
 
 ### Make Mdot the default app for `.md` files
 
@@ -158,6 +169,30 @@ It connects to the internet only in these cases:
   Like any web request this shows GitHub your IP address; nothing about you or your files is sent.
 - **Images in your documents** whose address starts with `http://` or `https://` are loaded from that address.
 - **Links** you open go to your web browser.
+
+## Code signing policy
+
+Windows installers are signed so that Windows can show who published them. The macOS and Linux builds are not
+signed with a certificate.
+
+> **Status:** Mdot has applied to the SignPath Foundation. Until the application is accepted, no Windows
+> installer is signed. This note is removed when the first signed release is published.
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+
+- **Team roles.** Mdot is maintained by one person, [@sbugrayy](https://github.com/sbugrayy), who is the
+  author (commits to the repository), the reviewer (reviews every change that comes from someone else, for
+  example pull requests) and the approver (approves each signing request by hand, once per release).
+  Dependency updates by Dependabot are reviewed and merged by the same person.
+- **What is signed.** Only the Windows installers (`.exe` and `.msi`) that the
+  [release workflow](.github/workflows/release.yml) builds on GitHub-hosted runners from the tagged commit
+  of this repository, with no proprietary components. Nothing is signed from a developer's computer.
+- **Multi-factor authentication** is required for the GitHub and SignPath accounts of everyone on the team.
+- **Privacy.** Mdot does not transfer any information to other networked systems unless specifically requested
+  by the user. The only exception is the once-a-day update check described in the [privacy section](#privacy),
+  which sends nothing about you or your files.
+- **Reporting a problem** with a signed release: [open an issue](https://github.com/sbugrayy/mdot/issues/new/choose),
+  or report a vulnerability privately as described in [SECURITY.md](SECURITY.md).
 
 ## Security
 

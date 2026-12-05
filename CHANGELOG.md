@@ -5,6 +5,11 @@ Downloads are on the [Releases page](https://github.com/sbugrayy/mdot/releases).
 
 ## [Unreleased]
 
+### Code signing
+- A "Code signing policy" section in the README and uninstall instructions, as the SignPath Foundation requires
+  for free Windows code signing. The release workflow can sign the Windows installers once the SignPath
+  setup in `docs/signpath.md` is done; until then it skips signing.
+
 ### Workspace
 - **Tabs.** A window holds several documents. Files you open (Open, drag and drop, recent files, links between
   documents, files opened from the system) get their own tab; a file that is already open is shown instead of
