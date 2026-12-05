@@ -22,6 +22,20 @@ pub fn read_text(path: &Path) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "File is not valid UTF-8 text".to_string())
 }
 
+/// Creates an empty Markdown file at `path` (adding ".md" if it has no extension) unless one is already
+/// there; an existing file is never truncated. Returns the path that was used.
+pub fn create_empty(path: &Path) -> Result<PathBuf, String> {
+    let mut target = path.to_path_buf();
+    if target.extension().is_none() {
+        target.set_extension("md");
+    }
+    match fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+        Ok(_) => Ok(target),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(target),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// Writes via a temp file in the same directory and a rename, so a crash mid-write
 /// never leaves a half-written document. Symlinks are followed; read-only files are refused.
 pub fn write_text_atomic(path: &Path, contents: &str) -> Result<(), String> {
@@ -65,6 +79,28 @@ mod tests {
         let second = stamp(&p).unwrap();
         assert_ne!(first, second);
         assert_eq!(second.1, 7);
+    }
+
+    #[test]
+    fn create_empty_makes_an_empty_md_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let made = create_empty(&dir.path().join("notes")).unwrap();
+        assert_eq!(made, dir.path().join("notes.md"));
+        assert_eq!(fs::read_to_string(&made).unwrap(), "");
+    }
+
+    #[test]
+    fn create_empty_never_truncates_an_existing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("keep.md");
+        fs::write(&p, "precious").unwrap();
+        assert_eq!(create_empty(&p).unwrap(), p);
+        assert_eq!(fs::read_to_string(&p).unwrap(), "precious");
+    }
+
+    #[test]
+    fn create_empty_reports_a_missing_folder() {
+        assert!(create_empty(Path::new("/definitely/not/here/a.md")).is_err());
     }
 
     #[test]

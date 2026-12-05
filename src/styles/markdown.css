@@ -1,41 +1,4 @@
-/* GitHub-like reading styles. Colors come from app.css tokens plus the code palette below. */
-:root {
-  --code-bg: #f6f8fa;
-  --inline-code-bg: rgba(129, 139, 152, 0.12);
-  --quote: #59636e;
-  --table-stripe: #f6f8fa;
-  --hl-keyword: #cf222e;
-  --hl-string: #0a3069;
-  --hl-number: #0550ae;
-  --hl-title: #8250df;
-  --hl-comment: #59636e;
-  --hl-attr: #0550ae;
-  --hl-built: #953800;
-  --hl-add-bg: #dafbe1;
-  --hl-add: #116329;
-  --hl-del-bg: #ffebe9;
-  --hl-del: #82071e;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --code-bg: #151b23;
-    --inline-code-bg: rgba(101, 108, 118, 0.2);
-    --quote: #9198a1;
-    --table-stripe: #151b23;
-    --hl-keyword: #ff7b72;
-    --hl-string: #a5d6ff;
-    --hl-number: #79c0ff;
-    --hl-title: #d2a8ff;
-    --hl-comment: #9198a1;
-    --hl-attr: #79c0ff;
-    --hl-built: #ffa657;
-    --hl-add-bg: #033a16;
-    --hl-add: #aff5b4;
-    --hl-del-bg: #67060c;
-    --hl-del: #ffdcd7;
-  }
-}
-
+/* Reading styles. All colours come from the design tokens (tokens.css). */
 .markdown-body {
   font-size: calc(16px * var(--doc-zoom, 1));
   line-height: 1.6;
@@ -102,7 +65,7 @@
 .markdown-body tr:nth-child(2n) { background: var(--table-stripe); }
 
 .markdown-body code, .markdown-body pre {
-  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 85%;
 }
 .markdown-body :not(pre) > code {

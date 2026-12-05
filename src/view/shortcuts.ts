@@ -2,6 +2,7 @@ export type Shortcut =
   | 'save'
   | 'toggle'
   | 'open'
+  | 'new'
   | 'close'
   | 'find'
   | 'outline'
@@ -21,6 +22,7 @@ const KEYS: Record<string, Shortcut> = {
   s: 'save',
   e: 'toggle',
   o: 'open',
+  n: 'new',
   w: 'close',
   f: 'find',
   '=': 'zoomIn',

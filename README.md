@@ -20,8 +20,11 @@ that already ships with your operating system instead of bundling a browser.
 - **Copy** button on code blocks
 - **Reloads automatically** when another program changes the file (asks first if you have unsaved edits)
 - **Typora-style editing** (`Ctrl/Cmd+E`): you see headings, bold text, links, images, tables, math and diagrams while you type; the Markdown marks appear only where the cursor is. `Ctrl/Cmd+/` shows the plain source. Saving changes only what you changed; line endings and encoding are kept exactly as they were
-- **Recent files** on the start screen; window size and position are remembered
-- Light and dark theme follow the system; English or Turkish follows the system language
+- **Formatting toolbar** while editing: bold, italic, strikethrough, heading, link, image, quote, code block, lists and table. The source view (`Ctrl/Cmd+/`) adds line numbers and syntax colours
+- **Status bar** with word, character and line counts, the file type and whether your changes are saved
+- **New document** and **recent files** on the start screen, which also shows a clear drop target while you drag a file over the window; window size and position are remembered
+- **Settings** for the theme (System, Dark or Light) and the text size
+- English or Turkish follows the system language
 - Tells you when a new version is out, with a button to the download page
 
 ## Download
@@ -123,6 +126,12 @@ A manual checklist for each release is in [docs/manual-test.md](docs/manual-test
 
 Push a tag such as `v0.1.0`. GitHub Actions builds every installer, checks that each is under
 10 MB, and attaches them to a **draft** release that you publish by hand.
+
+## Design
+
+All colours, sizes and timings live in one place, [`src/styles/tokens.css`](src/styles/tokens.css); dark is the
+base theme and light is derived from the same names. The UI uses Inter and JetBrains Mono (bundled, Latin and
+Latin Extended only) and [Lucide](https://lucide.dev) icons.
 
 ## Help and contact
 

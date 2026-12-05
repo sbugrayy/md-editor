@@ -18,6 +18,10 @@ export interface Platform {
   showError(message: string): Promise<void>;
   onLoadFile(cb: (path: string) => void): Promise<void>;
   onFileDrop(cb: (paths: string[]) => void): Promise<void>;
+  /** Called with true while files are dragged over the window, false when they leave or are dropped. */
+  onFileDrag(cb: (over: boolean) => void): Promise<void>;
+  /** Asks where to create a new document; the (empty) file exists afterwards. null if cancelled. */
+  createDocument(suggestedName: string): Promise<string | null>;
   /** (modified time, size) of a file, or null if it is missing. */
   documentStamp(path: string): Promise<Stamp | null>;
   confirmReload(name: string): Promise<'reload' | 'keep'>;

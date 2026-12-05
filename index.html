@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark light" />
     <title>Mdot</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1024 1024%22%3E%3Cpath d=%22M190 88 H620 L834 302 V936 H190 Z%22 fill=%22%23ffffff%22 stroke=%22%230969da%22 stroke-width=%2256%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M620 88 V302 H834 Z%22 fill=%22%23bcd8fb%22 stroke=%22%230969da%22 stroke-width=%2256%22 stroke-linejoin=%22round%22/%3E%3Cg transform=%22translate%28512 610%29 scale%28.62%29 translate%28-512 -511%29%22%3E%3Cg fill=%22none%22 stroke=%22%230969da%22 stroke-width=%2292%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M170 700 V330 L285 540 L400 330 V700%22/%3E%3Ccircle cx=%22610%22 cy=%22610%22 r=%2290%22/%3E%3Cpath d=%22M700 290 V700%22/%3E%3C/g%3E%3Ccircle cx=%22836%22 cy=%22715%22 r=%2258%22 fill=%22%23f5a300%22/%3E%3C/g%3E%3C/svg%3E" />
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="update-bar" class="update-bar" role="status" hidden>
@@ -13,37 +14,148 @@
       <button id="update-download" type="button"></button>
       <button id="update-later" type="button"></button>
     </div>
-    <button id="toggle" class="toggle" type="button" hidden></button>
-    <button id="source" class="toggle source-toggle" type="button" aria-pressed="false" hidden></button>
-    <button id="outline-toggle" class="outline-toggle" type="button" hidden>☰</button>
+
+    <header id="topbar" class="topbar" hidden>
+      <button id="outline-toggle" class="icon-btn" type="button" hidden><span data-icon="panelLeft"></span></button>
+      <div class="doc-title">
+        <span class="doc-icon" data-icon="fileText"></span>
+        <span id="doc-name" class="doc-name"></span>
+        <span id="dirty-dot" class="dirty-dot" hidden></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="find-open" class="icon-btn" type="button"><span data-icon="search"></span></button>
+        <button id="source" class="btn btn-ghost" type="button" aria-pressed="false" hidden>
+          <span data-icon="code"></span><span id="source-label"></span>
+        </button>
+        <button id="toggle" class="btn" type="button" hidden>
+          <span id="toggle-icon"></span><span id="toggle-label"></span>
+        </button>
+        <button id="settings-btn" class="icon-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
+          <span data-icon="settings"></span>
+        </button>
+      </div>
+    </header>
+
+    <div id="toolbar" class="toolbar" role="toolbar" hidden>
+      <div class="tool-group">
+        <button type="button" class="icon-btn" data-cmd="bold"><span data-icon="bold"></span></button>
+        <button type="button" class="icon-btn" data-cmd="italic"><span data-icon="italic"></span></button>
+        <button type="button" class="icon-btn" data-cmd="strike"><span data-icon="strikethrough"></span></button>
+        <button type="button" class="icon-btn" data-cmd="heading"><span data-icon="heading"></span></button>
+      </div>
+      <span class="tool-sep" role="separator"></span>
+      <div class="tool-group">
+        <button type="button" class="icon-btn" data-cmd="link"><span data-icon="link"></span></button>
+        <button type="button" class="icon-btn" data-cmd="image"><span data-icon="image"></span></button>
+        <button type="button" class="icon-btn" data-cmd="quote"><span data-icon="quote"></span></button>
+        <button type="button" class="icon-btn" data-cmd="codeBlock"><span data-icon="codeBlock"></span></button>
+      </div>
+      <span class="tool-sep" role="separator"></span>
+      <div class="tool-group">
+        <button type="button" class="icon-btn" data-cmd="bulletList"><span data-icon="list"></span></button>
+        <button type="button" class="icon-btn" data-cmd="numberedList"><span data-icon="listOrdered"></span></button>
+        <button type="button" class="icon-btn" data-cmd="table"><span data-icon="table"></span></button>
+      </div>
+    </div>
+
     <nav id="outline" class="outline" hidden><ul></ul></nav>
     <div id="outline-resizer" class="outline-resizer" role="separator" aria-orientation="vertical"></div>
+
     <div id="findbar" class="findbar" role="search" hidden>
       <input id="find-input" type="text" spellcheck="false" autocomplete="off" />
       <span id="find-count" class="find-count" aria-live="polite"></span>
-      <button id="find-prev" type="button">↑</button>
-      <button id="find-next" type="button">↓</button>
-      <button id="find-close" type="button">✕</button>
+      <button id="find-prev" class="icon-btn icon-btn-sm" type="button"><span data-icon="chevronUp"></span></button>
+      <button id="find-next" class="icon-btn icon-btn-sm" type="button"><span data-icon="chevronDown"></span></button>
+      <button id="find-close" class="icon-btn icon-btn-sm" type="button"><span data-icon="x"></span></button>
     </div>
+
     <section id="welcome" class="welcome" hidden>
-      <svg class="welcome-logo" viewBox="0 0 1024 1024" width="72" height="72" aria-hidden="true">
-        <path d="M190 88 H620 L834 302 V936 H190 Z" fill="#ffffff" stroke="#0969da" stroke-width="56" stroke-linejoin="round"/>
-        <path d="M620 88 V302 H834 Z" fill="#bcd8fb" stroke="#0969da" stroke-width="56" stroke-linejoin="round"/>
-        <g transform="translate(512 610) scale(.62) translate(-512 -511)"><g fill="none" stroke="#0969da" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"><path d="M170 700 V330 L285 540 L400 330 V700"/><circle cx="610" cy="610" r="90"/><path d="M700 290 V700"/></g><circle cx="836" cy="715" r="58" fill="#f5a300"/></g>
-      </svg>
-      <button id="open" class="primary" type="button"></button>
-      <p id="drop-hint"></p>
-      <div id="recent" class="recent"></div>
-      <p class="welcome-links">
-        <button id="link-issues" class="link" type="button"></button>
-        <span aria-hidden="true">·</span>
-        <button id="link-project" class="link" type="button"></button>
-      </p>
+      <div class="wl-shell">
+        <header class="wl-brand">
+          <svg class="wl-logo" viewBox="0 0 1024 1024" width="32" height="32" aria-hidden="true">
+          <path d="M190 88 H620 L834 302 V936 H190 Z" fill="#ffffff" stroke="#0969da" stroke-width="56" stroke-linejoin="round"/>
+          <path d="M620 88 V302 H834 Z" fill="#bcd8fb" stroke="#0969da" stroke-width="56" stroke-linejoin="round"/>
+          <g transform="translate(512 610) scale(.62) translate(-512 -511)"><g fill="none" stroke="#0969da" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"><path d="M170 700 V330 L285 540 L400 330 V700"/><circle cx="610" cy="610" r="90"/><path d="M700 290 V700"/></g><circle cx="836" cy="715" r="58" fill="#f5a300"/></g>
+          </svg>
+          <span class="wl-name">Mdot</span>
+          <button id="welcome-settings" class="icon-btn wl-settings" type="button" aria-haspopup="dialog">
+            <span data-icon="settings"></span>
+          </button>
+        </header>
+        <div class="wl-grid">
+          <div class="wl-hero">
+            <h1 id="wl-title"></h1>
+            <p id="wl-desc" class="wl-desc"></p>
+            <div id="dropzone" class="dropzone">
+              <span class="dz-icon" data-icon="cloudUpload" data-icon-size="30"></span>
+              <p id="drop-title" class="dz-title"></p>
+              <p id="drop-hint" class="dz-hint"></p>
+              <div class="dz-actions">
+                <button id="open" class="btn btn-primary" type="button">
+                  <span data-icon="folderOpen"></span><span id="open-label"></span>
+                </button>
+                <button id="new-doc" class="btn" type="button">
+                  <span data-icon="filePlus"></span><span id="new-label"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <aside class="wl-recent"><div id="recent" class="recent"></div></aside>
+        </div>
+        <footer class="welcome-links">
+          <span id="welcome-version" class="wl-version"></span>
+          <button id="link-issues" class="link" type="button"></button>
+          <span aria-hidden="true">·</span>
+          <button id="link-project" class="link" type="button"></button>
+        </footer>
+      </div>
     </section>
+
     <main id="viewer" class="viewer" hidden>
       <article class="markdown-body"></article>
     </main>
     <div id="editor" class="editor" hidden></div>
+
+    <footer id="statusbar" class="statusbar" hidden>
+      <span id="status-save" class="status-save" data-state="saved"></span>
+      <span class="status-spacer"></span>
+      <span id="status-words"></span>
+      <span id="status-chars"></span>
+      <span id="status-lines"></span>
+      <span id="status-type" class="status-type">Markdown</span>
+    </footer>
+
+    <div id="settings-panel" class="popover settings" role="dialog" hidden>
+      <section class="set-section">
+        <h2 id="set-theme-title"></h2>
+        <div id="theme-seg" class="segmented" role="radiogroup">
+          <button type="button" role="radio" data-theme-pref="system"><span data-icon="monitor"></span><span class="seg-label"></span></button>
+          <button type="button" role="radio" data-theme-pref="dark"><span data-icon="moon"></span><span class="seg-label"></span></button>
+          <button type="button" role="radio" data-theme-pref="light"><span data-icon="sun"></span><span class="seg-label"></span></button>
+        </div>
+      </section>
+      <section class="set-section">
+        <h2 id="set-size-title"></h2>
+        <div class="stepper">
+          <button id="zoom-out" class="icon-btn" type="button"><span data-icon="minus"></span></button>
+          <output id="zoom-value" aria-live="polite"></output>
+          <button id="zoom-in" class="icon-btn" type="button"><span data-icon="plus"></span></button>
+        </div>
+      </section>
+      <section class="set-section set-about">
+        <h2 id="set-about-title"></h2>
+        <p id="set-version"></p>
+        <div class="set-links">
+          <button id="set-issues" class="link" type="button"></button>
+          <button id="set-project" class="link" type="button"></button>
+        </div>
+      </section>
+    </div>
+
+    <div id="drop-overlay" class="drop-overlay" aria-hidden="true" hidden>
+      <div class="drop-card"><span data-icon="cloudUpload" data-icon-size="32"></span><span id="drop-overlay-text"></span></div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
