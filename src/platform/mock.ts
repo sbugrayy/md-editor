@@ -159,7 +159,7 @@ export function createMockPlatform(): Platform {
       state.saved.push({ path, contents });
     },
     pickFile: async () => '/sample/README.md',
-    openWindow: async (path) => void state.openedWindows.push(path),
+    openWindow: async (path) => void state.openedWindows.push(path ?? ''),
     documentLoaded: async () => {},
     openUrl: async (url) => {
       if (url.includes('fail.example')) throw new Error('Not allowed to open this URL');

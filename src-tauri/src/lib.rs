@@ -28,6 +28,7 @@ pub fn run() {
         .manage(PristineWindows::default())
         .manage(PendingPaths::default())
         .manage(windows::GeometryState::default())
+        .manage(windows::LastFocused::default())
         .register_uri_scheme_protocol("mdimg", |_ctx, request| {
             images::image_response(&images::decode_image_path(request.uri().path()))
         })
@@ -42,6 +43,7 @@ pub fn run() {
         ])
         .on_window_event(|window, event| match event {
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => windows::remember_geometry(window),
+            WindowEvent::Focused(true) => windows::note_focus(window.app_handle(), window.label()),
             WindowEvent::Destroyed => {
                 windows::forget_window(window.app_handle(), window.label());
                 windows::persist_geometry(window.app_handle(), window.label());
@@ -82,7 +84,7 @@ fn on_macos_event(handle: &tauri::AppHandle, event: tauri::RunEvent) {
         tauri::RunEvent::Opened { urls } => {
             for url in urls {
                 if let Ok(path) = url.to_file_path() {
-                    let _ = windows::open_document_window(handle, Some(path.to_string_lossy().into_owned()));
+                    let _ = windows::open_in_existing_window(handle, path.to_string_lossy().into_owned());
                 }
             }
         }

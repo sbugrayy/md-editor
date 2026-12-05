@@ -16,6 +16,10 @@ pub struct GeometryState(pub Mutex<(geometry::Tracker, Option<Geometry>)>);
 #[derive(Default)]
 pub struct PristineWindows(pub Mutex<HashSet<String>>);
 
+/// Label of the window that had the focus last, so files opened from outside land there.
+#[derive(Default)]
+pub struct LastFocused(pub Mutex<Option<String>>);
+
 /// Path each window should load, kept until the window asks for it (`take_pending_path`).
 #[derive(Default)]
 pub struct PendingPaths(pub Mutex<HashMap<String, String>>);
@@ -81,8 +85,49 @@ pub fn open_document_window<R: Runtime>(app: &AppHandle<R>, path: Option<String>
     Ok(())
 }
 
+/// The window a file opened from outside (Finder, "Open with") should go to: the one focused last,
+/// otherwise any open one (the lowest label, so the choice is stable). `None` if no window is open.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only macOS delivers files to a running app
+pub fn pick_target(last_focused: Option<&str>, open: &[String]) -> Option<String> {
+    if let Some(l) = last_focused {
+        if open.iter().any(|o| o == l) {
+            return Some(l.to_string());
+        }
+    }
+    open.iter().min().cloned()
+}
+
+/// Shows `path` as a new tab in the window used last; opens a window only when none exists.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn open_in_existing_window<R: Runtime>(app: &AppHandle<R>, path: String) -> tauri::Result<()> {
+    let open: Vec<String> = app.webview_windows().keys().cloned().collect();
+    let last = app.state::<LastFocused>().0.lock().unwrap().clone();
+    match pick_target(last.as_deref(), &open) {
+        Some(label) => {
+            app.emit_to(label.as_str(), "load-file", path)?;
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+            Ok(())
+        }
+        None => open_document_window(app, Some(path)),
+    }
+}
+
+/// Remembers which window was focused last.
+pub fn note_focus<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    *app.state::<LastFocused>().0.lock().unwrap() = Some(label.to_string());
+}
+
 /// Drops bookkeeping for a closed window.
 pub fn forget_window<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    let last = app.state::<LastFocused>();
+    let mut last = last.0.lock().unwrap();
+    if last.as_deref() == Some(label) {
+        *last = None;
+    }
+    drop(last);
     app.state::<PristineWindows>().0.lock().unwrap().remove(label);
     app.state::<PendingPaths>().0.lock().unwrap().remove(label);
 }
@@ -163,5 +208,27 @@ mod tests {
         assert!(!is_app_url(&u("https://example.com/x")));
         assert!(!is_app_url(&u("http://localhost:8080/")));
         assert!(!is_app_url(&u("file:///etc/passwd")));
+    }
+
+    fn labels(l: &[&str]) -> Vec<String> {
+        l.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn opened_files_go_to_the_window_focused_last() {
+        let open = labels(&["doc-1", "doc-0"]);
+        assert_eq!(pick_target(Some("doc-1"), &open).as_deref(), Some("doc-1"));
+    }
+
+    #[test]
+    fn a_closed_last_window_falls_back_to_the_lowest_open_label() {
+        let open = labels(&["doc-3", "doc-2"]);
+        assert_eq!(pick_target(Some("doc-0"), &open).as_deref(), Some("doc-2"));
+        assert_eq!(pick_target(None, &open).as_deref(), Some("doc-2"));
+    }
+
+    #[test]
+    fn no_open_window_means_none() {
+        assert_eq!(pick_target(Some("doc-0"), &[]), None);
     }
 }
