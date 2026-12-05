@@ -103,6 +103,8 @@ interface MockState {
   saved: { path: string; contents: string }[];
   openedUrls: string[];
   openedWindows: string[];
+  createAnswer: string | null;
+  dragOver: (over: boolean) => void;
 }
 
 export function createMockPlatform(): Platform {
@@ -118,7 +120,9 @@ export function createMockPlatform(): Platform {
       files[path] = contents;
       stamps[path] = { modified: Date.now(), size: contents.length };
     },
-    saved: [], openedUrls: [], openedWindows: [] };
+    saved: [], openedUrls: [], openedWindows: [],
+    createAnswer: '/sample/Untitled.md',
+    dragOver: () => {} };
   (window as unknown as { __mock: MockState }).__mock = state;
   
   return {
@@ -165,6 +169,17 @@ export function createMockPlatform(): Platform {
     },
     onLoadFile: async () => {},
     onFileDrop: async () => {},
+    onFileDrag: async (cb) => {
+      state.dragOver = cb;
+    },
+    createDocument: async () => {
+      const path = state.createAnswer;
+      if (path && !(path in files)) {
+        files[path] = '';
+        stamps[path] = { modified: Date.now(), size: 0 };
+      }
+      return path;
+    },
     onCloseRequested: async () => {},
   };
 }

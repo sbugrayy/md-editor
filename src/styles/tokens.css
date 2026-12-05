@@ -1,0 +1,168 @@
+/*
+ * Design tokens: the only place raw colours, sizes and timings are defined.
+ * Dark is the base theme. public/theme-init.js and src/theme.ts set <html data-theme="dark|light">.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface-2: #1c2128; /* raised: menus, popovers */
+  --surface-3: #262d36;
+  --border: #30363d;
+  --border-subtle: #21262d;
+
+  /* Text */
+  --text: #e6edf3;
+  --text-2: #b1bac4;
+  --muted: #8b949e;
+  --disabled-fg: #6e7681;
+  --disabled-bg: rgba(110, 118, 129, 0.12);
+
+  /* Brand */
+  --primary: #2383e2;
+  --primary-solid: #1f6fc4; /* behind white text: 5:1 contrast */
+  --primary-solid-hover: #1a63b0;
+  --primary-solid-active: #155496;
+  --on-primary: #ffffff;
+  --accent: #58a6ff;
+
+  /* Interaction states */
+  --hover: rgba(177, 186, 196, 0.1);
+  --active: rgba(177, 186, 196, 0.16);
+  --selected: rgba(35, 131, 226, 0.18);
+  --selected-border: rgba(88, 166, 255, 0.45);
+  --focus: #58a6ff;
+  --drop-bg: rgba(35, 131, 226, 0.12);
+  --line-active: rgba(177, 186, 196, 0.05);
+
+  /* Status */
+  --danger: #f85149;
+  --success: #3fb950;
+  --warning: #d29922;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(1, 4, 9, 0.4);
+  --shadow-md: 0 8px 24px rgba(1, 4, 9, 0.5), 0 0 0 1px rgba(48, 54, 61, 0.6);
+  --scrim: rgba(1, 4, 9, 0.55);
+
+  /* Reading and code */
+  --code-bg: #151b23;
+  --inline-code-bg: rgba(101, 108, 118, 0.2);
+  --quote: #9198a1;
+  --table-stripe: #151b23;
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-title: #d2a8ff;
+  --hl-comment: #9198a1;
+  --hl-attr: #79c0ff;
+  --hl-built: #ffa657;
+  --hl-add-bg: #033a16;
+  --hl-add: #aff5b4;
+  --hl-del-bg: #67060c;
+  --hl-del: #ffdcd7;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --surface: #f6f8fa;
+  --surface-2: #ffffff;
+  --surface-3: #eaeef2;
+  --border: #d1d9e0;
+  --border-subtle: #e6eaef;
+
+  --text: #1f2328;
+  --text-2: #3d444d;
+  --muted: #59636e;
+  --disabled-fg: #8c959f;
+  --disabled-bg: rgba(140, 149, 159, 0.14);
+
+  --primary: #2383e2;
+  --accent: #0969da;
+
+  --hover: rgba(31, 35, 40, 0.06);
+  --active: rgba(31, 35, 40, 0.1);
+  --selected: rgba(9, 105, 218, 0.1);
+  --selected-border: rgba(9, 105, 218, 0.4);
+  --focus: #0969da;
+  --drop-bg: rgba(9, 105, 218, 0.07);
+  --line-active: rgba(31, 35, 40, 0.04);
+
+  --danger: #cf222e;
+  --success: #1a7f37;
+  --warning: #9a6700;
+
+  --shadow-sm: 0 1px 2px rgba(31, 35, 40, 0.08);
+  --shadow-md: 0 8px 24px rgba(31, 35, 40, 0.14), 0 0 0 1px rgba(31, 35, 40, 0.06);
+  --scrim: rgba(31, 35, 40, 0.35);
+
+  --code-bg: #f6f8fa;
+  --inline-code-bg: rgba(129, 139, 152, 0.12);
+  --quote: #59636e;
+  --table-stripe: #f6f8fa;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-title: #8250df;
+  --hl-comment: #59636e;
+  --hl-attr: #0550ae;
+  --hl-built: #953800;
+  --hl-add-bg: #dafbe1;
+  --hl-add: #116329;
+  --hl-del-bg: #ffebe9;
+  --hl-del: #82071e;
+}
+
+/* Theme-independent scales */
+:root {
+  /* Older names still used by markdown.css and editor.css */
+  --fg: var(--text);
+  --editor-bg: var(--bg);
+  --accent-fg: var(--on-primary);
+
+  --font-ui: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+
+  --z-chrome: 10;
+  --z-outline: 15;
+  --z-pop: 30;
+  --z-bar: 40;
+  --z-overlay: 50;
+
+  --topbar-h: 44px;
+  --toolbar-h: 40px;
+  --status-h: 28px;
+  --icon-size: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+  }
+}

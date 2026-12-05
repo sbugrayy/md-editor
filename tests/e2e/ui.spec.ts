@@ -749,3 +749,147 @@ test.describe('live editor review fixes', () => {
     expect((await edText(page)).slice(a, b)).toBe('needle');
   });
 });
+
+test.describe('Mdot design: welcome, chrome and settings', () => {
+  const theme = (page: Page) => page.evaluate(() => document.documentElement.dataset.theme);
+
+  test('welcome screen has the brand, a drop zone and both ways to start', async ({ page }) => {
+    await page.goto('/?welcome');
+    await expect(page.locator('.wl-name')).toHaveText('Mdot');
+    await expect(page.locator('#wl-title')).toBeVisible();
+    await expect(page.locator('#dropzone')).toBeVisible();
+    await expect(page.locator('#open')).toHaveText('Open a Markdown file');
+    await expect(page.locator('#new-doc')).toHaveText('New document');
+    await expect(page.locator('#topbar')).toBeHidden();
+    await expect(page.locator('#statusbar')).toBeHidden();
+  });
+
+  test('dragging a file over the window changes the drop zone, and it resets', async ({ page }) => {
+    await page.goto('/?welcome');
+    const zone = page.locator('#dropzone');
+    const before = await zone.evaluate((el) => getComputedStyle(el).borderTopStyle);
+    expect(before).toBe('dashed');
+    await page.evaluate(() => (window as any).__mock.dragOver(true));
+    await expect(zone).toHaveCSS('border-top-style', 'solid');
+    await expect(page.locator('#drop-overlay')).toBeHidden(); // the zone itself shows it on the welcome screen
+    await page.evaluate(() => (window as any).__mock.dragOver(false));
+    await expect(zone).toHaveCSS('border-top-style', 'dashed');
+  });
+
+  test('dragging over an open document shows a full-window drop notice', async ({ page }) => {
+    await page.evaluate(() => (window as any).__mock.dragOver(true));
+    await expect(page.locator('#drop-overlay')).toBeVisible();
+    await expect(page.locator('#drop-overlay')).toContainText('Drop to open');
+    await page.evaluate(() => (window as any).__mock.dragOver(false));
+    await expect(page.locator('#drop-overlay')).toBeHidden();
+  });
+
+  test('New document creates a file and opens it for typing', async ({ page }) => {
+    await page.goto('/?welcome');
+    await page.locator('#new-doc').click();
+    await expect(content(page)).toBeVisible();
+    await expect(page.locator('#doc-name')).toHaveText('Untitled.md');
+    await expect(page.locator('#status-words')).toHaveText('0 words');
+    await page.keyboard.type('Hello brave new world');
+    await expect(page.locator('#status-words')).toHaveText('4 words');
+    await expect(page.locator('#status-save')).toHaveAttribute('data-state', 'unsaved');
+    await page.keyboard.press(`${mod}+s`);
+    await expect(page.locator('#status-save')).toHaveAttribute('data-state', 'saved');
+    const saved = await mock<{ path: string; contents: string }[]>(page, 'saved');
+    expect(saved[saved.length - 1]).toEqual({
+      path: '/sample/Untitled.md',
+      contents: 'Hello brave new world',
+    });
+  });
+
+  test('cancelling the new-document dialog changes nothing', async ({ page }) => {
+    await page.goto('/?welcome');
+    await page.evaluate(() => ((window as any).__mock.createAnswer = null));
+    await page.locator('#new-doc').click();
+    await expect(page.locator('#welcome')).toBeVisible();
+  });
+
+  test('top bar shows the file, a dirty dot, and the status bar the counts', async ({ page }) => {
+    await expect(page.locator('#topbar')).toBeVisible();
+    await expect(page.locator('#doc-name')).toHaveText('README.md');
+    await expect(page.locator('#dirty-dot')).toBeHidden();
+    await expect(page.locator('#status-save')).toHaveText('Saved');
+    await expect(page.locator('#status-type')).toHaveText('.md');
+    await expect(page.locator('#status-words')).toContainText(/\d+ words/);
+    await expect(page.locator('#status-lines')).toContainText(/\d+ lines/);
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).click();
+    await page.keyboard.type('x');
+    await expect(page.locator('#dirty-dot')).toBeVisible();
+    await expect(page.locator('#status-save')).toHaveText('Unsaved changes');
+  });
+
+  test('the formatting toolbar appears only while editing and formats the selection', async ({ page }) => {
+    await expect(page.locator('#toolbar')).toBeHidden();
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#toolbar')).toBeVisible();
+    await expect(page.locator('#toolbar [data-cmd]')).toHaveCount(11);
+    await page.evaluate(() => {
+      const ed = (window as any).__mdTest.editor;
+      ed.view.dispatch({ changes: { from: 0, to: ed.view.state.doc.length, insert: 'one\ntwo' }, selection: { anchor: 0, head: 3 } });
+    });
+    await page.locator('[data-cmd="bold"]').click();
+    await expect.poll(() => edText(page)).toBe('**one**\ntwo');
+    await page.locator('[data-cmd="quote"]').click();
+    await expect.poll(() => edText(page)).toBe('> **one**\ntwo');
+    await page.locator('[data-cmd="table"]').click();
+    await expect.poll(() => edText(page)).toContain('| Column 1 | Column 2 |');
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#toolbar')).toBeHidden();
+  });
+
+  test('the source view shows line numbers', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor .cm-lineNumbers')).toHaveCount(0);
+    await page.locator('#source').click();
+    await expect(page.locator('#editor .cm-lineNumbers')).toBeVisible();
+  });
+
+  test('settings: theme choice applies at once and is remembered', async ({ page }) => {
+    await page.locator('#settings-btn').click();
+    await expect(page.locator('#settings-panel')).toBeVisible();
+    await page.locator('[data-theme-pref="dark"]').click();
+    expect(await theme(page)).toBe('dark');
+    await expect(page.locator('[data-theme-pref="dark"]')).toHaveAttribute('aria-checked', 'true');
+    const dark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(dark).toBe('rgb(13, 17, 23)');
+    await page.locator('[data-theme-pref="light"]').click();
+    expect(await theme(page)).toBe('light');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await page.reload();
+    expect(await theme(page)).toBe('light');
+  });
+
+  test('settings: text size stepper, Escape closes and returns focus', async ({ page }) => {
+    const btn = page.locator('#settings-btn');
+    await btn.click();
+    await expect(page.locator('#zoom-value')).toHaveText('100%');
+    await page.locator('#zoom-in').click();
+    await expect(page.locator('#zoom-value')).toHaveText('110%');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#settings-panel')).toBeHidden();
+    await expect(btn).toBeFocused();
+    await expect(btn).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('clicking elsewhere closes the settings panel', async ({ page }) => {
+    await page.locator('#settings-btn').click();
+    await expect(page.locator('#settings-panel')).toBeVisible();
+    await page.locator('.markdown-body h1').click();
+    await expect(page.locator('#settings-panel')).toBeHidden();
+  });
+
+  test('the layout fits a narrow window without horizontal scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 420, height: 700 });
+    await page.keyboard.press(`${mod}+e`);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await page.goto('/?welcome');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+});

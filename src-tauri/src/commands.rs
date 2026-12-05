@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, State, Window};
 
-use crate::files::{read_text, stamp, write_text_atomic};
+use crate::files::{create_empty, read_text, stamp, write_text_atomic};
 use crate::windows::{self, PendingPaths, PristineWindows};
 
 /// Files this app instance has read; only these may be written.
@@ -32,6 +32,15 @@ pub fn read_document(path: String, allowed: State<'_, AllowedWrites>) -> Result<
     let text = read_text(Path::new(&path))?;
     allowed.allow(&path);
     Ok(text)
+}
+
+/// Creates the file chosen in the "New document" dialog (never overwriting) and allows saving to it.
+#[tauri::command]
+pub fn create_document(path: String, allowed: State<'_, AllowedWrites>) -> Result<String, String> {
+    let made = create_empty(Path::new(&path))?;
+    let made = made.to_string_lossy().to_string();
+    allowed.allow(&made);
+    Ok(made)
 }
 
 /// When and how big the file last was on disk, so the window can notice outside changes.

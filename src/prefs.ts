@@ -1,3 +1,4 @@
+import { isThemePref, type ThemePref } from './theme';
 import { DEFAULT_UPDATE_STATE, RELEASE_PAGE_PREFIX, type UpdateState } from './update';
 
 /** Per-user preferences shared by all windows (stored in the web view's localStorage). */
@@ -8,9 +9,10 @@ export interface Prefs {
   recent: string[];
   update: UpdateState;
   outlineWidth: number;
+  theme: ThemePref;
 }
 
-export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [], update: DEFAULT_UPDATE_STATE, outlineWidth: 240 };
+export const DEFAULT_PREFS: Prefs = { outlineOpen: true, zoom: 100, recent: [], update: DEFAULT_UPDATE_STATE, outlineWidth: 240, theme: 'system' };
 export const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
 const KEY = 'mdot.prefs';
 const MAX_RECENT = 8;
@@ -35,6 +37,7 @@ export function loadPrefs(storage: Pick<Storage, 'getItem'> | null): Prefs {
       typeof o.outlineWidth === 'number' && o.outlineWidth >= 160 && o.outlineWidth <= 4000
         ? o.outlineWidth
         : DEFAULT_PREFS.outlineWidth,
+    theme: isThemePref(o.theme) ? o.theme : DEFAULT_PREFS.theme,
   };
 }
 
