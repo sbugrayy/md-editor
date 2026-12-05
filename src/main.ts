@@ -2,6 +2,8 @@ import './styles/app.css';
 import './styles/markdown.css';
 import { DocState } from './document/state';
 import { FileWatcher } from './document/watch';
+import { Tabs } from './document/tabs';
+import { renderTabBar } from './view/tabbar';
 import { addRecent, loadPrefs, removeRecent, savePrefs, stepZoom, type Prefs, ZOOM_STEPS } from './prefs';
 import { renderMermaidBlocks, rerenderMermaid, resetMermaidTheme } from './markdown/mermaid';
 import { renderMarkdown } from './markdown/render';
@@ -102,15 +104,32 @@ function startApp(platform: Platform): void {
   }
 
   async function openRecent(path: string): Promise<void> {
-    if (doc?.path === path || !(await confirmLeave())) return;
     if (!(await loadPath(path, true))) {
       persist({ recent: removeRecent(loadPrefs(storage()).recent, path) });
       showRecent();
     }
   }
 
+  /** One open document: its text, view state and file watcher. */
+  interface Tab {
+    id: number;
+    path: string;
+    doc: DocState;
+    mode: 'read' | 'edit';
+    /** Editor snapshot (text, selection, undo history, scroll), kept while another tab is shown. */
+    editorState: unknown | null;
+    readScroll: number;
+    watcher: FileWatcher;
+    /** The file changed on disk while this tab was in the background. */
+    pendingChange: boolean;
+  }
+  const tabs = new Tabs<Tab>();
+  let nextTabId = 1;
+  /** Mirrors of the active tab, so the rest of this file reads as before. */
   let doc: DocState | null = null;
   let mode: 'read' | 'edit' = 'read';
+  /** The tab whose text the shared editor currently holds. */
+  let editorOwner: Tab | null = null;
   let renderSeq = 0;
   let headings: Heading[] = [];
   let overlayOpen = false; // narrow windows: outline shown over the content
@@ -272,6 +291,7 @@ function startApp(platform: Platform): void {
     saveEl.dataset.state = state;
     saveEl.textContent = { saved: strings.statusSaved, unsaved: strings.statusUnsaved, saving: strings.statusSaving }[state];
     setText('#status-type', name.match(/\.[^.]+$/)?.[0] ?? '.md');
+    renderTabs();
   }
 
   function updateTitle(): void {
@@ -284,6 +304,9 @@ function startApp(platform: Platform): void {
 
   function showMode(): void {
     const hasDoc = doc !== null;
+    const active = tabs.active();
+    if (active) active.mode = mode;
+    tabbar.hidden = !hasDoc;
     welcome.hidden = hasDoc;
     topbar.hidden = !hasDoc;
     statusbar.hidden = !hasDoc;
@@ -564,66 +587,160 @@ function startApp(platform: Platform): void {
     await renderMermaidBlocks(article);
   }
 
+  // ---- Tabs --------------------------------------------------------------------
+
+  const tabbar = $('#tabbar');
+  let tabSig = '';
+  function renderTabs(): void {
+    const infos = tabs.list.map((t) => ({
+      id: t.id,
+      name: t.doc.fileName ?? strings.appName,
+      title: t.path,
+      dirty: t.doc.dirty,
+      active: t.id === tabs.activeId,
+    }));
+    const sig = JSON.stringify(infos);
+    if (sig === tabSig) return; // typing rebuilds nothing until a name, dot or selection changes
+    tabSig = sig;
+    renderTabBar(tabbar, infos, { select: (id) => void activateTab(id), close: (id) => void closeTab(id), closeLabel: strings.closeTab });
+  }
+
+  /** Remembers what the user sees in the tab being left (scroll and the editor snapshot). */
+  function saveTabState(tab: Tab | null): void {
+    if (!tab) return;
+    if (mode === 'read') tab.readScroll = viewer.scrollTop;
+    if (live && editorOwner === tab) tab.editorState = live.saveState();
+  }
+
+  /** Puts the tab's text into the shared editor (its snapshot when it has one). */
+  function attachEditor(ed: LiveEditor, tab: Tab): void {
+    if (editorOwner !== tab) {
+      ed.restoreState(tab.editorState, tab.doc.body);
+      editorOwner = tab;
+    } else if (ed.getText() !== tab.doc.body) ed.setText(tab.doc.body);
+    else ed.remeasure(); // same text as last time: the undo history stays
+  }
+
+  async function showTab(tab: Tab): Promise<void> {
+    doc = tab.doc;
+    mode = tab.mode;
+    showMode();
+    updateTitle();
+    if (mode === 'read') {
+      await render();
+      if (tabs.active() !== tab) return;
+      viewer.scrollTop = tab.readScroll;
+    } else {
+      const ed = await ensureEditor();
+      if (tabs.active() !== tab) return;
+      attachEditor(ed, tab);
+      setHeadings(headingsFromSource(tab.doc.body));
+      if (!findbar.hidden) runSearch(false);
+      ed.focus();
+    }
+    updateActiveHeading();
+    void tab.watcher.check();
+    if (tab.pendingChange) {
+      tab.pendingChange = false;
+      await onOutsideChange(tab);
+    }
+  }
+
+  async function activateTab(id: number): Promise<void> {
+    const cur = tabs.active();
+    if (!cur || cur.id === id || !tabs.list.some((t) => t.id === id)) return;
+    saveTabState(cur);
+    tabs.activate(id);
+    await showTab(tabs.active()!);
+  }
+
+  async function closeTab(id: number): Promise<void> {
+    const tab = tabs.list.find((t) => t.id === id);
+    if (!tab || !(await confirmLeave(tab))) return;
+    const wasActive = tabs.activeId === id;
+    if (editorOwner === tab) editorOwner = null;
+    tabs.close(id);
+    if (!wasActive) return renderTabs();
+    const next = tabs.active();
+    if (next) return showTab(next);
+    doc = null;
+    mode = 'read';
+    findbar.hidden = true;
+    showMode();
+    updateTitle();
+    showRecent();
+  }
+
   // ---- Outside changes -------------------------------------------------------
 
   let saving = false;
   let asking = false;
 
-  async function askReload(): Promise<boolean> {
-    if (!doc || asking) return false;
+  async function askReload(tab: Tab): Promise<boolean> {
+    if (asking) return false;
     asking = true;
     try {
-      return (await platform.confirmReload(doc.fileName ?? strings.appName)) === 'reload';
+      return (await platform.confirmReload(tab.doc.fileName ?? strings.appName)) === 'reload';
     } finally {
       asking = false;
     }
   }
 
   /** `confirmed`: the user already agreed to drop their edits. */
-  async function reloadFromDisk(confirmed: boolean): Promise<void> {
-    if (!doc?.path) return;
-    const current = doc;
-    const before = current.body;
+  async function reloadFromDisk(tab: Tab, confirmed: boolean): Promise<void> {
+    const before = tab.doc.body;
     let raw: string;
     try {
-      raw = await platform.readDocument(current.path!);
+      raw = await platform.readDocument(tab.path);
     } catch {
       return; // gone or unreadable: keep what is on screen
     }
-    if (doc !== current) return; // another file was opened meanwhile
+    if (!tabs.list.includes(tab)) return; // closed meanwhile
+    if (tabs.active() !== tab) {
+      tab.pendingChange = true; // another tab was shown meanwhile: look again when this one is back
+      return;
+    }
     // Typed while we were reading? Then those edits must not vanish silently.
-    if (!confirmed && current.body !== before && !(await askReload())) return;
+    if (!confirmed && tab.doc.body !== before && !(await askReload(tab))) return;
+    tab.editorState = null; // its undo history refers to the old text
     if (mode === 'read') {
       const ratio = scrollRatio(viewer);
-      doc.load(doc.path, raw);
+      tab.doc.load(tab.path, raw);
       await render();
       applyRatio(viewer, ratio);
     } else {
-      doc.load(doc.path, raw);
-      live?.setText(doc.body); // keeps selection (clamped) and scroll; history starts over
-      setHeadings(headingsFromSource(doc.body));
+      tab.doc.load(tab.path, raw);
+      live?.setText(tab.doc.body); // keeps selection (clamped) and scroll; history starts over
+      setHeadings(headingsFromSource(tab.doc.body));
       refreshEditHits(); // find offsets refer to the old text
     }
     updateTitle();
     updateStats(true);
   }
 
-  async function onOutsideChange(): Promise<void> {
-    if (!doc?.path || saving || asking) return;
-    const confirmed = doc.dirty;
-    if (confirmed && !(await askReload())) return;
-    await reloadFromDisk(confirmed);
+  async function onOutsideChange(tab: Tab): Promise<void> {
+    if (saving || asking) return;
+    const confirmed = tab.doc.dirty;
+    if (confirmed && !(await askReload(tab))) return;
+    await reloadFromDisk(tab, confirmed);
   }
 
-  const watcher = new FileWatcher(
-    (path) => platform.documentStamp(path),
-    () => void onOutsideChange(),
-  );
-  watcher.start(2000);
+  /** The file of `tab` changed on disk: handle it now when shown, otherwise when its tab is next opened. */
+  function onTabFileChanged(tab: Tab): void {
+    if (!tabs.list.includes(tab)) return;
+    if (tabs.active() === tab) void onOutsideChange(tab);
+    else tab.pendingChange = true;
+  }
 
-  /** Opens `path` in this window; resolves false if it could not be read. */
+  window.setInterval(() => void tabs.active()?.watcher.check(), 2000);
+
+  /** Opens `path` in a tab (or shows the tab that already has it); resolves false if it could not be read. */
   async function loadPath(path: string, fromRecent = false): Promise<boolean> {
-    if (doc?.path === path) return true;
+    const open = tabs.findByPath(path);
+    if (open) {
+      await activateTab(open.id);
+      return true;
+    }
     // Stamp first: a change made while we read is then noticed by the next check.
     const stamp = await platform.documentStamp(path).catch(() => null);
     let raw: string;
@@ -633,25 +750,45 @@ function startApp(platform: Platform): void {
       await platform.showError((fromRecent ? strings.fileMissing + path + '\n\n' : strings.openFailed) + errorText(e));
       return false;
     }
+    const raced = tabs.findByPath(path); // the same file was opened while we were reading
+    if (raced) {
+      await activateTab(raced.id);
+      return true;
+    }
     persist({ recent: addRecent(loadPrefs(storage()).recent, path) });
-    doc = new DocState(path, raw);
+    saveTabState(tabs.active());
+    const tab: Tab = {
+      id: nextTabId++,
+      path,
+      doc: new DocState(path, raw),
+      mode: 'read',
+      editorState: null,
+      readScroll: 0,
+      pendingChange: false,
+      watcher: new FileWatcher(
+        (p) => platform.documentStamp(p),
+        () => onTabFileChanged(tab),
+      ),
+    };
+    tabs.add(tab);
+    tab.watcher.watch(path, stamp);
+    doc = tab.doc;
     mode = 'read';
     showMode();
     viewer.scrollTop = 0;
     updateTitle();
-    watcher.watch(path, stamp);
     await platform.documentLoaded();
     await render();
     return true;
   }
 
-  async function save(): Promise<boolean> {
-    if (!doc?.path) return false;
+  async function save(tab: Tab | null = tabs.active()): Promise<boolean> {
+    if (!tab) return false;
     saving = true;
     renderChrome();
     try {
-      await doc.save(platform.saveDocument);
-      watcher.acknowledge(await platform.documentStamp(doc.path).catch(() => null));
+      await tab.doc.save(platform.saveDocument);
+      tab.watcher.acknowledge(await platform.documentStamp(tab.path).catch(() => null));
       updateTitle();
       return true;
     } catch (e) {
@@ -663,17 +800,19 @@ function startApp(platform: Platform): void {
     }
   }
 
-  /** Resolves true when it is fine to replace or close the current document. */
-  async function confirmLeave(): Promise<boolean> {
-    if (!doc?.dirty) return true;
-    const answer = await platform.confirmUnsaved(doc.fileName ?? strings.appName);
-    if (answer === 'save') return save();
+  /** Resolves true when it is fine to close this tab. */
+  async function confirmLeave(tab: Tab): Promise<boolean> {
+    if (!tab.doc.dirty) return true;
+    if (tabs.activeId !== tab.id) await activateTab(tab.id); // show what is being asked about
+    const answer = await platform.confirmUnsaved(tab.doc.fileName ?? strings.appName);
+    if (answer === 'save') return save(tab);
     return answer === 'discard';
   }
 
-  async function openOther(path: string): Promise<void> {
-    if (doc?.path === path) return;
-    if (await confirmLeave()) await loadPath(path);
+  /** Resolves true when every tab may close (the window is closing). */
+  async function confirmAllLeave(): Promise<boolean> {
+    for (const tab of [...tabs.list]) if (!(await confirmLeave(tab))) return false;
+    return true;
   }
 
   const isAtBottom = (el: HTMLElement) => el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
@@ -701,7 +840,7 @@ function startApp(platform: Platform): void {
       openLink: (href) => openHref(href),
     });
     ed.onChange((text) => {
-      doc?.setBody(text);
+      editorOwner?.doc.setBody(text);
       updateTitle();
       updateStats();
       editTops = null;
@@ -735,9 +874,7 @@ function startApp(platform: Platform): void {
       const ed = await ensureEditor();
       mode = 'edit';
       showMode(); // visible first, so the editor can measure its lines
-      // Same text as last time: keep the editor's undo history.
-      if (ed.getText() !== doc.body) ed.setText(doc.body);
-      else ed.remeasure();
+      attachEditor(ed, tabs.active()!); // same text as last time: keeps the undo history
       setHeadings(headingsFromSource(doc.body));
       if (!findbar.hidden) runSearch(false);
       await new Promise(requestAnimationFrame);
@@ -762,14 +899,19 @@ function startApp(platform: Platform): void {
   }
 
   async function newDocument(): Promise<void> {
-    if (!(await confirmLeave())) return;
     const path = await platform.createDocument(strings.newDocumentName).catch((e) => (reportError(e), null));
     if (path && (await loadPath(path))) await toggle(); // a new document opens ready to type in
   }
 
   async function pickAndOpen(): Promise<void> {
     const path = await platform.pickFile();
-    if (path) await openOther(path);
+    if (path) await loadPath(path);
+  }
+
+  function switchTabBy(dir: 1 | -1): void {
+    const list = tabs.list;
+    const i = list.findIndex((t) => t.id === tabs.activeId);
+    if (list.length > 1 && i >= 0) void activateTab(list[(i + dir + list.length) % list.length].id);
   }
 
   toggleBtn.addEventListener('click', () => void toggle());
@@ -794,7 +936,16 @@ function startApp(platform: Platform): void {
     else if (shortcut === 'toggle') void toggle();
     else if (shortcut === 'open') void pickAndOpen();
     else if (shortcut === 'new') void newDocument();
-    else if (shortcut === 'close') void platform.closeWindow();
+    else if (shortcut === 'close') {
+      const id = tabs.activeId;
+      if (id === null) void platform.closeWindow();
+      else void closeTab(id);
+    } else if (shortcut === 'closeWindow') void platform.closeWindow();
+    else if (shortcut === 'nextTab' || shortcut === 'prevTab') switchTabBy(shortcut === 'nextTab' ? 1 : -1);
+    else if (shortcut.startsWith('tab')) {
+      const t = tabs.list[Number(shortcut.slice(3)) - 1];
+      if (t) void activateTab(t.id);
+    }
     else if (shortcut === 'outline') toggleOutline();
     else if (shortcut === 'find') openFind();
     else if (shortcut === 'zoomIn') zoom(1);
@@ -806,7 +957,7 @@ function startApp(platform: Platform): void {
     const action = classifyLink(href, doc?.path ?? null);
     if (action.kind === 'external') platform.openUrl(action.url).catch(reportError);
     else if (action.kind === 'anchor') findAnchor(article, action.id)?.scrollIntoView();
-    else if (action.kind === 'markdown') platform.openWindow(action.path).catch(reportError);
+    else if (action.kind === 'markdown') void loadPath(action.path);
   }
 
   article.addEventListener('click', (e) => {
@@ -826,7 +977,7 @@ function startApp(platform: Platform): void {
   });
 
   window.addEventListener('beforeunload', (e) => {
-    if (doc?.dirty) e.preventDefault();
+    if (tabs.list.some((t) => t.doc.dirty)) e.preventDefault();
   });
 
   // Keep the webview from navigating to a file dropped outside our handler.
@@ -894,17 +1045,18 @@ function startApp(platform: Platform): void {
   });
 
   void (async () => {
-    await platform.onLoadFile((path) => void openOther(path));
+    await platform.onLoadFile((path) => void loadPath(path));
     await platform.onFileDrop((paths) => {
-      const first = paths.find(isMarkdownPath);
-      if (first) void openOther(first);
+      void (async () => {
+        for (const p of paths.filter(isMarkdownPath)) await loadPath(p); // every file gets its own tab
+      })();
     });
     await platform.onFileDrag((over) => {
       document.body.classList.toggle('dragging', over);
       $('#drop-overlay').hidden = !(over && doc);
     });
-    await platform.onCloseRequested(confirmLeave);
-    await platform.onFocus(() => void watcher.check());
+    await platform.onCloseRequested(confirmAllLeave);
+    await platform.onFocus(() => tabs.list.forEach((t) => void t.watcher.check()));
     showMode();
     updateTitle();
     showRecent();

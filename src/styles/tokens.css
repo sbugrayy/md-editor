@@ -154,6 +154,8 @@
   --z-bar: 40;
   --z-overlay: 50;
 
+  --menubar-h: 28px;
+  --tabbar-h: 34px;
   --topbar-h: 44px;
   --toolbar-h: 40px;
   --status-h: 28px;

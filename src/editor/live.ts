@@ -33,6 +33,12 @@ const sourceHighlight = HighlightStyle.define([
   { tag: t.meta, color: 'var(--muted)' },
 ]);
 
+interface SavedEditor {
+  state: EditorState;
+  source: boolean;
+  scroll: number;
+}
+
 class CodeMirrorEditor implements LiveEditor {
   readonly view: EditorView;
   readonly dom: HTMLElement;
@@ -147,6 +153,30 @@ class CodeMirrorEditor implements LiveEditor {
     this.view.scrollDOM.scrollTop = scroll;
     this.remeasure();
     requestAnimationFrame(() => this.remeasure()); // again once the editor is laid out
+  }
+
+  saveState(): unknown {
+    const saved: SavedEditor = { state: this.view.state, source: this.source, scroll: this.view.scrollDOM.scrollTop };
+    return saved;
+  }
+
+  restoreState(saved: unknown | null, text: string): void {
+    const s = saved as SavedEditor | null;
+    this.replacing = true;
+    try {
+      this.source = s?.source ?? false;
+      this.view.setState(s ? s.state : this.createState(text));
+    } finally {
+      this.replacing = false;
+    }
+    const scroll = s?.scroll ?? 0;
+    this.view.scrollDOM.scrollTop = scroll;
+    this.sourceListeners.forEach((cb) => cb(this.source));
+    this.remeasure();
+    requestAnimationFrame(() => {
+      this.remeasure();
+      this.view.scrollDOM.scrollTop = scroll;
+    });
   }
 
   focus(): void {

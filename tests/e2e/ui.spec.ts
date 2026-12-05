@@ -7,6 +7,9 @@ async function mock<T>(page: Page, key: string): Promise<T> {
 
 const mod = 'ControlOrMeta';
 
+const setMock = (page: Page, key: string, value: unknown) =>
+  page.evaluate(([k, v]) => ((window as any).__mock[k as string] = v), [key, value] as const);
+
 // The live editor (CodeMirror) is reached through the dev-only window.__mdTest hook.
 const content = (page: Page) => page.locator('#editor .cm-content');
 const edText = (page: Page) => page.evaluate(() => (window as any).__mdTest.editor.getText() as string);
@@ -63,9 +66,11 @@ test('external link calls openUrl, not navigation', async ({ page }) => {
   await expect(page).toHaveURL('http://localhost:1420/');
 });
 
-test('link to another markdown file opens a window', async ({ page }) => {
+test('link to another markdown file opens a new tab', async ({ page }) => {
   await page.locator('.markdown-body a[href="docs/other.md"]').click();
-  expect(await mock<string[]>(page, 'openedWindows')).toEqual(['/sample/docs/other.md']);
+  await expect(page.locator('#tabbar [role=tab]')).toHaveCount(2);
+  await expect(page.locator('#tabbar [role=tab][aria-selected=true] .tab-name')).toHaveText('other.md');
+  expect(await mock<string[]>(page, 'openedWindows')).toEqual([]);
 });
 
 test.describe('edge cases', () => {
@@ -261,9 +266,6 @@ test.describe('external changes', () => {
 });
 
 test.describe('review fixes', () => {
-  const setMock = (page: Page, key: string, value: unknown) =>
-    page.evaluate(([k, v]) => ((window as any).__mock[k as string] = v), [key, value] as const);
-
   test('typing while an outside change is being read is not lost', async ({ page }) => {
     await page.keyboard.press(`${mod}+e`);
     await setMock(page, 'readDelayMs', 1500);
@@ -694,7 +696,7 @@ test.describe('live editor review fixes', () => {
   test('Ctrl+click on a link in a rendered table opens it', async ({ page }) => {
     await open(page, 'table-link.md');
     await page.locator('#editor .cm-table-widget a', { hasText: 'other' }).click({ modifiers: ['ControlOrMeta'] });
-    await expect.poll(() => mock<string[]>(page, 'openedWindows')).toEqual(['/sample/docs/other.md']);
+    await expect(page.locator('#tabbar [role=tab][aria-selected=true] .tab-name')).toHaveText('other.md');
   });
 
   test('undo still works after previewing and editing again', async ({ page }) => {
@@ -891,5 +893,123 @@ test.describe('Mdot design: welcome, chrome and settings', () => {
     expect(overflow).toBeLessThanOrEqual(0);
     await page.goto('/?welcome');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe('tabs', () => {
+  const tabNames = (page: Page) => page.locator('#tabbar [role=tab] .tab-name').allTextContents();
+  const activeTab = (page: Page) => page.locator('#tabbar [role=tab][aria-selected=true] .tab-name');
+  const loadFile = (page: Page, path: string) => page.evaluate((p) => (window as any).__mock.loadFile(p), path);
+
+  test('opening files adds tabs; the same file again shows its tab', async ({ page }) => {
+    expect(await tabNames(page)).toEqual(['README.md']);
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Third');
+    await loadFile(page, '/sample/README.md');
+    await expect(activeTab(page)).toHaveText('README.md');
+    expect(await tabNames(page)).toEqual(['README.md', 'third.md']);
+  });
+
+  test('dropping several files opens all of them', async ({ page }) => {
+    await page.evaluate(() => (window as any).__mock.dropFiles(['/sample/third.md', '/sample/docs/other.md', '/sample/notes.txt']));
+    await expect(page.locator('#tabbar [role=tab]')).toHaveCount(3);
+    await expect(activeTab(page)).toHaveText('other.md');
+  });
+
+  test('switching tabs keeps unsaved text and undo history', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).press(`${mod}+End`);
+    await content(page).pressSequentially('ZZZ');
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await page.locator('#tabbar [role=tab]', { hasText: 'README.md' }).click();
+    await expect(content(page)).toBeVisible();
+    await expect.poll(() => edText(page)).toContain('ZZZ');
+    await expect(page.locator('#tabbar [role=tab]', { hasText: 'README.md' }).locator('.tab-dot')).toBeVisible();
+    await content(page).press(`${mod}+z`);
+    await expect.poll(() => edText(page)).not.toContain('ZZZ');
+  });
+
+  test('each tab keeps its own mode and scroll', async ({ page }) => {
+    await page.goto('/?file=/sample/long.md');
+    await expect(page.locator('.markdown-body h2').first()).toHaveText('Section 1');
+    await page.locator('#viewer').evaluate((el) => (el.scrollTop = 1200));
+    await loadFile(page, '/sample/third.md');
+    await expect(page.locator('.markdown-body h1')).toHaveText('Third');
+    await page.keyboard.press(`${mod}+e`);
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.keyboard.press(`${mod}+1`);
+    await expect(page.locator('#viewer')).toBeVisible();
+    await expect.poll(() => page.locator('#viewer').evaluate((el) => el.scrollTop)).toBeGreaterThan(1000);
+    await page.keyboard.press(`${mod}+2`);
+    await expect(page.locator('#editor')).toBeVisible();
+  });
+
+  test('Ctrl+Tab and Ctrl+Shift+Tab cycle through the tabs', async ({ page }) => {
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await page.keyboard.press('Control+Tab');
+    await expect(activeTab(page)).toHaveText('README.md');
+    await page.keyboard.press('Control+Shift+Tab');
+    await expect(activeTab(page)).toHaveText('third.md');
+  });
+
+  test('closing a clean tab selects its neighbour; Ctrl+W on the last tab shows the welcome screen', async ({ page }) => {
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await page.keyboard.press(`${mod}+w`);
+    await expect(activeTab(page)).toHaveText('README.md');
+    await page.keyboard.press(`${mod}+w`);
+    await expect(page.locator('#welcome')).toBeVisible();
+    await expect(page.locator('#tabbar')).toBeHidden();
+    expect(await mock<number>(page, 'closeWindowCalls')).toBe(0);
+    await page.keyboard.press(`${mod}+w`);
+    expect(await mock<number>(page, 'closeWindowCalls')).toBe(1);
+  });
+
+  test('Ctrl+Shift+W closes the window', async ({ page }) => {
+    await page.keyboard.press(`${mod}+Shift+w`);
+    expect(await mock<number>(page, 'closeWindowCalls')).toBe(1);
+  });
+
+  test('closing a changed tab asks first, and cancel keeps it', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).pressSequentially('x');
+    await setMock(page, 'unsavedAnswer', 'cancel');
+    await page.locator('#tabbar [role=tab] .tab-close').click();
+    await expect(page.locator('#tabbar [role=tab]')).toHaveCount(1);
+    expect(await mock<string[]>(page, 'unsavedAsked')).toEqual(['README.md']);
+    await setMock(page, 'unsavedAnswer', 'discard');
+    await page.locator('#tabbar [role=tab] .tab-close').click();
+    await expect(page.locator('#welcome')).toBeVisible();
+  });
+
+  test('closing the window asks about every changed tab', async ({ page }) => {
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).pressSequentially('x');
+    await loadFile(page, '/sample/third.md');
+    await page.keyboard.press(`${mod}+e`);
+    await content(page).pressSequentially('y');
+    await setMock(page, 'unsavedAnswer', 'discard');
+    expect(await page.evaluate(() => (window as any).__mock.requestClose())).toBe(true);
+    expect(await mock<string[]>(page, 'unsavedAsked')).toEqual(['README.md', 'third.md']);
+    await page.evaluate(() => ((window as any).__mock.unsavedAsked.length = 0));
+    await setMock(page, 'unsavedAnswer', 'cancel');
+    expect(await page.evaluate(() => (window as any).__mock.requestClose())).toBe(false);
+  });
+
+  test('an outside change reloads only its own tab', async ({ page }) => {
+    await loadFile(page, '/sample/third.md');
+    await expect(activeTab(page)).toHaveText('third.md');
+    await page.evaluate(() => (window as any).__mock.writeExternally('/sample/README.md', '# Changed\n'));
+    await page.evaluate(() => (window as any).__mock.writeExternally('/sample/third.md', '# Third new\n'));
+    await expect(page.locator('.markdown-body h1')).toHaveText('Third new', { timeout: 5000 });
+    await page.locator('#tabbar [role=tab]', { hasText: 'README.md' }).click();
+    await expect(page.locator('.markdown-body h1')).toHaveText('Changed', { timeout: 5000 });
+  });
+
+  test('tab names are text, not HTML', async ({ page }) => {
+    expect(await page.locator('#tabbar b').count()).toBe(0);
   });
 });
